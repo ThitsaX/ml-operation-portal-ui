@@ -1,0 +1,352 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright 2024-2026 ThitsaWorks Pte. Ltd.
+import Decimal from 'decimal.js';
+import {
+  type IFeePolicy,
+  type IFeePolicyDraft,
+  type IFeeScenario,
+  type IRequestFeePolicyCreationApproval,
+  type FeePolicyCreationSplitRole,
+  type FeeEngineApprovalAction,
+  type FeeScenarioApprovalAction,
+  type ICurrentFeePolicyResponse,
+  type IFeeSchedule,
+  type IFeeTier,
+  type FeeRecipient
+} from '@typescript/services/fee-engine';
+import { type RateRounding } from '@typescript/services/rate-policy';
+
+export const FEE_RECIPIENTS: FeeRecipient[] = ['Hub', 'Payee FSP', 'Payer FSP'];
+
+const roundingModes: Record<RateRounding, Decimal.Rounding> = {
+  DOWN: Decimal.ROUND_DOWN,
+  UP: Decimal.ROUND_UP,
+  HALF_UP: Decimal.ROUND_HALF_UP,
+  HALF_DOWN: Decimal.ROUND_HALF_DOWN
+};
+
+// The agreed reference uses two MMK minor units; Intl formatting can use zero.
+export const feeCurrencyPrecision = (currency: string): number =>
+  currency === 'MMK'
+    ? 2
+    : (new Intl.NumberFormat('en', {
+        style: 'currency',
+        currency
+      }).resolvedOptions().maximumFractionDigits ?? 2);
+
+const validAmount = (value: string) => /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value);
+
+const sum = (values: string[]) =>
+  values.reduce((total, value) => total.plus(value), new Decimal(0));
+
+export const defaultFeeTiers = (currency: string): IFeeTier[] => {
+  const tier = (
+    min: string,
+    type: 'FIXED' | 'PERCENTAGE',
+    value: string
+  ): IFeeTier => ({
+    min,
+    type,
+    value,
+    rounding: 'DOWN',
+    splits: [
+      { recipient: 'Hub', type: 'PERCENTAGE', value: '20', remainder: false },
+      {
+        recipient: 'Payee FSP',
+        type: 'PERCENTAGE',
+        value: '30',
+        remainder: false
+      },
+      {
+        recipient: 'Payer FSP',
+        type: 'PERCENTAGE',
+        value: '50',
+        remainder: true
+      }
+    ]
+  });
+  return [tier('0', 'PERCENTAGE', '1')];
+};
+
+export const validateFeeTiers = (
+  tiers: IFeeTier[],
+  precision: number
+): string => {
+  if (!tiers.length) return 'ui.fe_tier_required';
+  let previous = new Decimal(-1);
+  for (const tier of tiers) {
+    if (
+      !validAmount(tier.min) ||
+      new Decimal(tier.min).decimalPlaces() > precision ||
+      new Decimal(tier.min).lte(previous)
+    )
+      return 'ui.fe_invalid_minimum';
+    previous = new Decimal(tier.min);
+    if (
+      !validAmount(tier.value) ||
+      (tier.type === 'PERCENTAGE' && new Decimal(tier.value).gt(100))
+    )
+      return 'ui.fe_invalid_fee';
+    if (
+      tier.type === 'FIXED' &&
+      new Decimal(tier.value).decimalPlaces() > precision
+    )
+      return 'ui.fe_invalid_precision';
+    if (
+      !tier.splits.length ||
+      tier.splits.length > 3 ||
+      new Set(tier.splits.map((item) => item.recipient)).size !==
+        tier.splits.length ||
+      tier.splits.some((item) => !FEE_RECIPIENTS.includes(item.recipient))
+    )
+      return 'ui.fe_invalid_recipients';
+    if (tier.splits.some((item) => !validAmount(item.value)))
+      return 'ui.fe_invalid_split';
+    const fixed = tier.splits.filter((item) => item.type === 'FIXED');
+    if (
+      fixed.some(
+        (item) =>
+          item.remainder || new Decimal(item.value).decimalPlaces() > precision
+      )
+    )
+      return 'ui.fe_invalid_fixed_split';
+    const percentages = tier.splits.filter(
+      (item) => item.type === 'PERCENTAGE'
+    );
+    if (
+      percentages.length &&
+      !sum(percentages.map((item) => item.value)).eq(100)
+    )
+      return 'ui.fe_percent_total';
+    if (
+      percentages.length &&
+      percentages.filter((item) => item.remainder).length !== 1
+    )
+      return 'ui.fe_remainder_required';
+    if (
+      tier.type === 'FIXED' &&
+      (sum(fixed.map((item) => item.value)).gt(tier.value) ||
+        (!percentages.length &&
+          !sum(fixed.map((item) => item.value)).eq(tier.value)))
+    )
+      return 'ui.fe_fixed_total';
+  }
+  return '';
+};
+
+export const calculateFee = (
+  policy: Pick<IFeePolicy, 'tiers'>,
+  amount: string,
+  precision: number
+) => {
+  if (!validAmount(amount) || new Decimal(amount).decimalPlaces() > precision)
+    throw new Error('ui.fe_invalid_amount');
+  const validation = validateFeeTiers(policy.tiers, precision);
+  if (validation) throw new Error(validation);
+  const tier = [...policy.tiers]
+    .reverse()
+    .find((item) => new Decimal(amount).gte(item.min));
+  if (!tier) throw new Error('ui.fe_no_coverage');
+  const rawFee =
+    tier.type === 'FIXED'
+      ? new Decimal(tier.value)
+      : new Decimal(amount).times(tier.value).div(100);
+  const total = rawFee.toDecimalPlaces(precision, roundingModes[tier.rounding]);
+  const fixedTotal = sum(
+    tier.splits
+      .filter((item) => item.type === 'FIXED')
+      .map((item) => item.value)
+  );
+  if (
+    fixedTotal.gt(total) ||
+    (tier.splits.every((item) => item.type === 'FIXED') &&
+      !fixedTotal.eq(total))
+  )
+    throw new Error('ui.fe_fixed_coverage');
+  const remaining = total.minus(fixedTotal);
+  const allocations = tier.splits.map((item) => ({
+    recipient: item.recipient,
+    value:
+      item.type === 'FIXED'
+        ? new Decimal(item.value)
+        : remaining
+            .times(item.value)
+            .div(100)
+            .toDecimalPlaces(precision, Decimal.ROUND_DOWN)
+  }));
+  const remainder = tier.splits.findIndex((item) => item.remainder);
+  if (remainder >= 0)
+    allocations[remainder].value = allocations[remainder].value.plus(
+      total.minus(
+        allocations.reduce(
+          (value, item) => value.plus(item.value),
+          new Decimal(0)
+        )
+      )
+    );
+  return {
+    total: total.toFixed(precision),
+    splits: FEE_RECIPIENTS.map((recipient) => ({
+      recipient,
+      value: (
+        allocations.find((item) => item.recipient === recipient)?.value ??
+        new Decimal(0)
+      ).toFixed(precision)
+    }))
+  };
+};
+
+export const feeScheduleState = (
+  schedule: IFeeSchedule,
+  schedules: IFeeSchedule[],
+  now: number
+) => {
+  if (schedule.status) return schedule.status;
+  if (schedule.removed) return 'Removed';
+  if (Date.parse(schedule.startAt) > now) return 'Future';
+  const current = schedules
+    .filter(
+      (item) =>
+        item.scenarioId === schedule.scenarioId &&
+        !item.removed &&
+        Date.parse(item.startAt) <= now
+    )
+    .sort((a, b) => Date.parse(b.startAt) - Date.parse(a.startAt))[0];
+  return current?.id === schedule.id ? 'Current' : 'Previous';
+};
+
+const feeSplitRecipients: Record<
+  ICurrentFeePolicyResponse['formulaSet']['formulas'][number]['feeSplitSet']['splits'][number]['role'],
+  FeeRecipient
+> = {
+  Hub: 'Hub',
+  HUB: 'Hub',
+  Payer: 'Payer FSP',
+  PAYER: 'Payer FSP',
+  PAYER_FSP: 'Payer FSP',
+  Payee: 'Payee FSP',
+  PAYEE: 'Payee FSP',
+  PAYEE_FSP: 'Payee FSP'
+};
+
+export const parseCurrentFeePolicy = (
+  policy: ICurrentFeePolicyResponse | null
+): IFeePolicy | null => {
+  if (!policy) return null;
+  if (!Array.isArray(policy.formulaSet?.formulas))
+    throw new Error('ui.fe_load_failed');
+  return {
+    id: policy.id,
+    name: policy.name,
+    currency: policy.transactionCurrency,
+    tiers: policy.formulaSet.formulas
+      .map((formula) => {
+        if (
+          !Number.isFinite(formula.amountGte) ||
+          !Number.isFinite(formula.value)
+        )
+          throw new Error('ui.fe_load_failed');
+        return {
+          min: String(formula.amountGte),
+          type: formula.type,
+          value: String(formula.value),
+          rounding: formula.rounding,
+          splits: formula.feeSplitSet.splits.map((split) => {
+            const recipient = feeSplitRecipients[split.role];
+            if (!recipient) throw new Error('ui.fe_load_failed');
+            return {
+              recipient,
+              type: split.type,
+              value: String(split.value),
+              remainder: split.isRemainderRecipient
+            };
+          })
+        };
+      })
+      .sort((first, second) => new Decimal(first.min).comparedTo(second.min))
+  };
+};
+
+export const isFeeScenarioApprovalAction = (
+  action: string
+): action is FeeScenarioApprovalAction =>
+  ['CREATE_SCENARIO', 'ENABLE_SCENARIO', 'DISABLE_SCENARIO'].includes(action);
+
+export const getFeeEngineApprovalAction = (
+  action: string
+): FeeEngineApprovalAction | null => {
+  const normalized = action
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  if (isFeeScenarioApprovalAction(normalized)) return normalized;
+  if (normalized.includes('SCENARIO')) {
+    if (normalized.includes('CREAT')) return 'CREATE_SCENARIO';
+    if (normalized.includes('DISABLE') || normalized.includes('DEACTIVAT'))
+      return 'DISABLE_SCENARIO';
+    if (normalized.includes('ENABLE') || normalized.includes('ACTIVAT'))
+      return 'ENABLE_SCENARIO';
+  }
+  if (
+    ['ASSIGN_FEE_POLICY', 'ASSIGN_POLICY', 'ASSIGN_EXISTING_POLICY'].includes(
+      normalized
+    ) ||
+    (normalized.includes('CREAT') && normalized.includes('POLICY'))
+  )
+    return 'CREATE_FEE_POLICY';
+  if (
+    normalized.includes('REMOV') &&
+    (normalized.includes('SCHEDULE') || normalized.includes('POLICY'))
+  )
+    return 'REMOVE_FEE_POLICY_SCHEDULE';
+  return null;
+};
+
+const feePolicyCreationRoles: Record<FeeRecipient, FeePolicyCreationSplitRole> =
+  {
+    Hub: 'SchemeFeeCatalyst',
+    'Payee FSP': 'PayeeFeeCatalyst',
+    'Payer FSP': 'PayerFeeCatalyst'
+  };
+
+const feePolicyApiNumber = (value: string): number => {
+  const decimal = new Decimal(value);
+  const number = decimal.toNumber();
+  if (!Number.isFinite(number) || !new Decimal(number).eq(decimal))
+    throw new Error('ui.fe_api_number_precision');
+  return number;
+};
+
+export const buildFeePolicyCreationRequest = (
+  scenario: IFeeScenario,
+  draft: IFeePolicyDraft,
+  effectiveAt: string
+): IRequestFeePolicyCreationApproval => {
+  if (!draft.name.trim()) throw new Error('ui.fe_policy_name_required');
+  const validation = validateFeeTiers(draft.tiers, scenario.precision);
+  if (validation) throw new Error(validation);
+  return {
+    scenarioId: scenario.id,
+    scenarioName: scenario.name,
+    currency: scenario.currency,
+    policyInfo: {
+      name: draft.name.trim(),
+      transactionCurrency: scenario.currency,
+      formulaInfoList: draft.tiers.map((tier, index) => ({
+        name: 'Tier ' + (index + 1),
+        amountGte: feePolicyApiNumber(tier.min),
+        type: tier.type,
+        value: feePolicyApiNumber(tier.value),
+        rounding: tier.rounding,
+        splitSetInfoList: tier.splits.map((split) => ({
+          role: feePolicyCreationRoles[split.recipient],
+          type: split.type,
+          value: feePolicyApiNumber(split.value),
+          isRemainderRecipient: split.remainder
+        }))
+      }))
+    },
+    effectiveAt
+  };
+};

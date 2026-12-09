@@ -24,6 +24,8 @@ import ProtectedRoute from "./ProtectedRoute";
 import SystemAdmin from '@pages/SystemAdmin';
 import NdcAlertSettings from '@pages/SystemAdmin/NdcAlertSettings';
 import NotificationDeliveryLog from '@pages/NotificationDeliveryLog';
+import FeeEngineSetting from '@pages/FeeEngineSetting';
+import RatePolicySetting from '@pages/RatePolicySetting';
 
 
 export const router = createBrowserRouter([
@@ -116,6 +118,22 @@ export const router = createBrowserRouter([
       {
         path: "reports",
         children: [
+          {
+            path: "fee-engine-setting",
+            element: (
+              <ProtectedRoute allowedMenuId="fee_engine_setting">
+                <FeeEngineSetting />
+              </ProtectedRoute>
+            ),
+          },
+          {
+            path: "rate-policy-setting",
+            element: (
+              <ProtectedRoute allowedMenuId="rate_policy_setting">
+                <RatePolicySetting />
+              </ProtectedRoute>
+            ),
+          },
           {
             path: "settlement-bank-report",
             element: (

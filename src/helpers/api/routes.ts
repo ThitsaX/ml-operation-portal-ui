@@ -118,7 +118,27 @@ export const privateRoutes = {
   modifyNdcThresholdApprovalDecision: '/secured/ndc/modifyNdcThresholdApprovalAction',
   getDfspVisualConfigList: '/secured/ndc/getDfspVisualConfigList',
   getSchedulerConfigById: '/secured/getSchedulerConfigById',
-  getSchedulerConfigByJobName: '/secured/getSchedulerConfigByJobName'
+  getSchedulerConfigByJobName: '/secured/getSchedulerConfigByJobName',
+
+  templatizeFeePolicy: '/secured/catalyst/templatizeFeePolicy',
+  getFeePolicyList: '/secured/catalyst/getFeePolicyList',
+  requestFeePolicyCreationApproval: '/secured/catalyst/requestFeePolicyCreationApproval',
+  processScenarioCreationApproval: '/secured/catalyst/processScenarioCreationApproval',
+  processScenarioActivationApproval: '/secured/catalyst/processScenarioActivationApproval',
+  processScenarioDeactivationApproval: '/secured/catalyst/processScenarioDeactivationApproval',
+  processFeePolicyCreationApproval: '/secured/catalyst/processFeePolicyCreationApproval',
+  processFeePolicyScheduleRemovalApproval: '/secured/catalyst/processFeePolicyScheduleRemovalApproval',
+  getFeeApprovalList: '/secured/catalyst/getFeeApprovalList',
+  getFeePolicyScheduleList: '/secured/catalyst/getFeePolicyScheduleList',
+  getCurrentFeePolicy: '/secured/catalyst/getCurrentFeePolicy',
+  calculateFee: '/secured/catalyst/calculateFee',
+  calculateFeeWithPolicy: '/secured/catalyst/calculateFeeWithPolicy',
+  getCurrencyList: '/secured/catalyst/getCurrencyList',
+  getRoundingTypeList: '/secured/catalyst/getRoundingTypeList',
+  requestScenarioDeactivationApproval: '/secured/catalyst/requestScenarioDeactivationApproval',
+  requestScenarioActivationApproval: '/secured/catalyst/requestScenarioActivationApproval',
+  requestScenarioCreationApproval: '/secured/catalyst/requestScenarioCreationApproval',
+  getFeeScenarioList: '/secured/catalyst/getFeeScenarioList',
 };
 
 const routes = {

@@ -18,6 +18,8 @@ import {
   TfiAngleLeft,
   TfiAngleRight,
 } from 'react-icons/tfi';
+import CustomSelect from '@components/interface/CustomSelect';
+import { PAGE_SIZE_OPTIONS } from '@utils/constants';
 
 interface PaginationControlsProps {
   canPreviousPage: boolean;
@@ -30,6 +32,8 @@ interface PaginationControlsProps {
   onPreviousPage: () => void;
   onNextPage: () => void;
   onPageValidation: (value: string) => void;
+  pageSize?: string;
+  onPageSizeChange?: (value: string) => void;
 }
 
 const PaginationControls = ({
@@ -43,6 +47,8 @@ const PaginationControls = ({
   onPreviousPage,
   onNextPage,
   onPageValidation,
+  pageSize,
+  onPageSizeChange,
 }: PaginationControlsProps) => {
   return (
     <Flex
@@ -100,6 +106,21 @@ const PaginationControls = ({
       <Box h="6">
         <Divider orientation="vertical" />
       </Box>
+
+      {pageSize && onPageSizeChange && (
+        <HStack spacing={2} minW="120px" flexShrink={0}>
+          <Text whiteSpace="nowrap">Rows:</Text>
+          <CustomSelect
+            aria-label="Rows"
+            options={PAGE_SIZE_OPTIONS}
+            value={PAGE_SIZE_OPTIONS.find((option) => option.value === pageSize) || null}
+            onChange={(option) => option && onPageSizeChange(option.value)}
+            maxMenuHeight={150}
+            menuPortalTarget={true}
+            menuPlacement="top"
+          />
+        </HStack>
+      )}
 
       <HStack>
         <Text>Go to page</Text>
