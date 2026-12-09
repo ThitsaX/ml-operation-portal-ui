@@ -35,5 +35,7 @@ export const menuIds : Record<string, number>= {
     'ndc_alert_settings': 33,
     'notification_delivery_log': 34,
     'pacs_029_transaction_settlement_report': 35,
-    'pacs_029_fee_settlement_report': 36
+    'pacs_029_fee_settlement_report': 36,
+    'fee_engine_setting': 37,
+    'rate_policy_setting': 38
 }

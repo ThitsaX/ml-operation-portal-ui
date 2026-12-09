@@ -4,7 +4,7 @@ import { memo } from 'react';
 import { Box, IconButton, Link, VStack } from '@chakra-ui/react';
 import SideBarAccordion from './SideBarAccordion';
 import SideBarItem from './SideBarItem';
-import { FiHome, FiRepeat, FiBarChart2, FiHelpCircle, FiMenu, FiBell, FiFileText, FiSettings as FiAdmin } from 'react-icons/fi';
+import { FiHome, FiRepeat, FiBarChart2, FiHelpCircle, FiMenu, FiBell, FiFileText, FiSettings as FiAdmin, FiPercent } from 'react-icons/fi';
 import { HiOutlineBuildingLibrary } from 'react-icons/hi2';
 import { AiOutlineAudit } from 'react-icons/ai';
 import { MdPendingActions } from 'react-icons/md';
@@ -252,6 +252,24 @@ const SideBar = ({ collapsed, toggleCollapse, width = DEFAULT_WIDTH, headerHeigh
                 menuId: 'pacs_029_fee_settlement_report',
               },
             ]}
+          />
+
+          <SideBarItem
+            to="/reports/fee-engine-setting"
+            id="feeEngineSetting"
+            icon={<FiAdmin />}
+            label={t('ui.fee_engine_setting')}
+            collapsed={collapsed}
+            menuId="fee_engine_setting"
+          />
+
+          <SideBarItem
+            to="/reports/rate-policy-setting"
+            id="ratePolicySetting"
+            icon={<FiPercent />}
+            label={t('ui.rate_policy_setting')}
+            collapsed={collapsed}
+            menuId="rate_policy_setting"
           />
 
           <SideBarItem
