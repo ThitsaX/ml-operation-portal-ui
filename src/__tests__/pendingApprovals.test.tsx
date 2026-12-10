@@ -305,61 +305,79 @@ it.each([
   ['CREATE_SCENARIO', 'CREATE_SCENARIO', null],
   ['ENABLE_SCENARIO', 'ENABLE_SCENARIO', null],
   ['DISABLE_SCENARIO', 'DISABLE_SCENARIO', null],
-  ['REMOVE_FEE_POLICY_SCHEDULE', 'REMOVE_FEE_POLICY_SCHEDULE', 'Scheduled policy'],
-  ['ASSIGN_FEE_POLICY', 'CREATE_FEE_POLICY', 'P2P_FeePolicy_USD_SplitZeroValue']
-] as const)('confirms approval for %s and refreshes the application outcome', async (requestedAction, processAction, policyTarget) => {
-  const row = { ...feeApprovalListResponse.pendingApprovalList[0], requestedAction, policyTarget };
-  if (requestedAction === 'ASSIGN_FEE_POLICY') setCurrentEmail(row.requestedBy);
-  const list = jest.mocked(feeEngineService.getFeeApprovalList);
-  list.mockResolvedValueOnce([row]).mockResolvedValue([
-    {
-      ...row,
-      action: PendingApprovalStatus.APPROVED,
-      applicationStatus: 'Application Failed'
-    }
-  ]);
-  showPage();
-  await userEvent.click(
-    await screen.findByRole('tab', { name: 'Fee Engine 1' })
-  );
-  await userEvent.click(
-    within(screen.getByRole('tabpanel')).getByRole('button', {
-      name: 'Approve'
-    })
-  );
-  let dialog = screen.getByRole('alertdialog');
-  await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
-  expect(feeEngineService.processFeeScenarioApproval).not.toHaveBeenCalled();
-  await userEvent.click(
-    within(screen.getByRole('tabpanel')).getByRole('button', {
-      name: 'Approve'
-    })
-  );
-  dialog = screen.getByRole('alertdialog');
-  await userEvent.click(
-    within(dialog).getByRole('button', { name: 'Approve' })
-  );
-  await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-  expect(feeEngineService.processFeeScenarioApproval).toHaveBeenCalledTimes(1);
-  expect(feeEngineService.processFeeScenarioApproval).toHaveBeenCalledWith({
-    requestedAction: processAction,
-    approvalRequestId: row.approvalRequestId,
-    action: PendingApprovalStatus.APPROVED
-  });
-  await screen.findByRole('tab', { name: 'Fee Engine 0' });
-  await userEvent.type(screen.getByRole('combobox'), 'APPROVED');
-  await userEvent.click(
-    screen.getByRole('option', { name: 'APPROVED', exact: true })
-  );
-  expect(
-    await within(screen.getByRole('tabpanel')).findByText('Application Failed')
-  ).toBeTruthy();
-  expect(
-    within(screen.getByRole('tabpanel')).queryByRole('button', {
-      name: 'Approve'
-    })
-  ).toBeNull();
-});
+  [
+    'REMOVE_FEE_POLICY_SCHEDULE',
+    'REMOVE_FEE_POLICY_SCHEDULE',
+    'Scheduled policy'
+  ],
+  ['ASSIGN_FEE_POLICY', 'ASSIGN_FEE_POLICY', 'P2P_FeePolicy_USD_SplitZeroValue']
+] as const)(
+  'confirms approval for %s and refreshes the application outcome',
+  async (requestedAction, processAction, policyTarget) => {
+    const row = {
+      ...feeApprovalListResponse.pendingApprovalList[0],
+      requestedAction,
+      policyTarget
+    };
+    if (requestedAction === 'ASSIGN_FEE_POLICY')
+      setCurrentEmail(row.requestedBy);
+    const list = jest.mocked(feeEngineService.getFeeApprovalList);
+    list.mockResolvedValueOnce([row]).mockResolvedValue([
+      {
+        ...row,
+        action: PendingApprovalStatus.APPROVED,
+        applicationStatus: 'Application Failed'
+      }
+    ]);
+    showPage();
+    await userEvent.click(
+      await screen.findByRole('tab', { name: 'Fee Engine 1' })
+    );
+    await userEvent.click(
+      within(screen.getByRole('tabpanel')).getByRole('button', {
+        name: 'Approve'
+      })
+    );
+    let dialog = screen.getByRole('alertdialog');
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Cancel' })
+    );
+    expect(feeEngineService.processFeeScenarioApproval).not.toHaveBeenCalled();
+    await userEvent.click(
+      within(screen.getByRole('tabpanel')).getByRole('button', {
+        name: 'Approve'
+      })
+    );
+    dialog = screen.getByRole('alertdialog');
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Approve' })
+    );
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(feeEngineService.processFeeScenarioApproval).toHaveBeenCalledTimes(
+      1
+    );
+    expect(feeEngineService.processFeeScenarioApproval).toHaveBeenCalledWith({
+      requestedAction: processAction,
+      approvalRequestId: row.approvalRequestId,
+      action: PendingApprovalStatus.APPROVED
+    });
+    await screen.findByRole('tab', { name: 'Fee Engine 0' });
+    await userEvent.type(screen.getByRole('combobox'), 'APPROVED');
+    await userEvent.click(
+      screen.getByRole('option', { name: 'APPROVED', exact: true })
+    );
+    expect(
+      await within(screen.getByRole('tabpanel')).findByText(
+        'Application Failed'
+      )
+    ).toBeTruthy();
+    expect(
+      within(screen.getByRole('tabpanel')).queryByRole('button', {
+        name: 'Approve'
+      })
+    ).toBeNull();
+  }
+);
 
 it('locks repeated rejection confirmations, prevents closing while pending, and allows retry after failure', async () => {
   const row = {
@@ -415,29 +433,64 @@ it('submits the decision and shows the backend self-review error', async () => {
   const row = feeApprovalListResponse.pendingApprovalList[0];
   setCurrentEmail(row.requestedBy);
   jest.mocked(feeEngineService.getFeeApprovalList).mockResolvedValue([row]);
-  const process = jest.mocked(feeEngineService.processFeeScenarioApproval)
-    .mockRejectedValueOnce({ description: 'Another admin must review this request.' });
+  const process = jest
+    .mocked(feeEngineService.processFeeScenarioApproval)
+    .mockRejectedValueOnce({
+      description: 'Another admin must review this request.'
+    });
   showPage();
-  await userEvent.click(await screen.findByRole('tab', { name: 'Fee Engine 1' }));
-  await userEvent.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Approve' }));
-  await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Approve' }));
+  await userEvent.click(
+    await screen.findByRole('tab', { name: 'Fee Engine 1' })
+  );
+  await userEvent.click(
+    within(screen.getByRole('tabpanel')).getByRole('button', {
+      name: 'Approve'
+    })
+  );
+  await userEvent.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', {
+      name: 'Approve'
+    })
+  );
   expect(process).toHaveBeenCalledTimes(1);
-  expect(await screen.findByText('Another admin must review this request.')).toBeTruthy();
+  expect(
+    await screen.findByText('Another admin must review this request.')
+  ).toBeTruthy();
 });
 
 it('hides decisions without permission and skips unsupported actions', async () => {
   const row = feeApprovalListResponse.pendingApprovalList[0];
-  jest.mocked(feeEngineService.getFeeApprovalList).mockResolvedValue([{ ...row, requestedAction: 'UNKNOWN' }]);
-  jest.mocked(hasActionPermission).mockImplementation((action) => action !== 'ModifyApprovalAction');
+  jest
+    .mocked(feeEngineService.getFeeApprovalList)
+    .mockResolvedValue([{ ...row, requestedAction: 'UNKNOWN' }]);
+  jest
+    .mocked(hasActionPermission)
+    .mockImplementation((action) => action !== 'ModifyApprovalAction');
   const page = showPage();
-  await userEvent.click(await screen.findByRole('tab', { name: 'Fee Engine 1' }));
-  expect(within(screen.getByRole('tabpanel')).queryByRole('button', { name: 'Approve' })).toBeNull();
+  await userEvent.click(
+    await screen.findByRole('tab', { name: 'Fee Engine 1' })
+  );
+  expect(
+    within(screen.getByRole('tabpanel')).queryByRole('button', {
+      name: 'Approve'
+    })
+  ).toBeNull();
   page.unmount();
   jest.mocked(hasActionPermission).mockReturnValue(true);
   showPage();
-  await userEvent.click(await screen.findByRole('tab', { name: 'Fee Engine 1' }));
-  await userEvent.click(within(screen.getByRole('tabpanel')).getByRole('button', { name: 'Approve' }));
-  await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Approve' }));
+  await userEvent.click(
+    await screen.findByRole('tab', { name: 'Fee Engine 1' })
+  );
+  await userEvent.click(
+    within(screen.getByRole('tabpanel')).getByRole('button', {
+      name: 'Approve'
+    })
+  );
+  await userEvent.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', {
+      name: 'Approve'
+    })
+  );
   expect(feeEngineService.processFeeScenarioApproval).not.toHaveBeenCalled();
 });
 

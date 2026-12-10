@@ -95,9 +95,12 @@ jest.mock('@helpers/api', () => {
           ? { policySchedules: [], total: 0, totalPages: 0 }
           : uri === '/secured/catalyst/getCurrentFeePolicy'
             ? null
-            : jest.requireActual<typeof import('./fixtures/fee-engine')>(
-                './fixtures/fee-engine'
-              ).feeScenarioResponse
+            : uri ===
+                '/secured/catalyst/getSchemeLevelSplitParticipantRoleNameList'
+              ? ['SchemeFeeCatalyst', 'PayeeFeeCatalyst', 'PayerFeeCatalyst']
+              : jest.requireActual<typeof import('./fixtures/fee-engine')>(
+                  './fixtures/fee-engine'
+                ).feeScenarioResponse
   }));
   const post = jest.fn(async () => ({ data: {} }));
   return {
@@ -114,9 +117,13 @@ jest.mock('@helpers/api', () => {
         '/secured/catalyst/requestScenarioDeactivationApproval',
       getFeePolicyScheduleList: '/secured/catalyst/getFeePolicyScheduleList',
       getCurrentFeePolicy: '/secured/catalyst/getCurrentFeePolicy',
+      getSchemeLevelSplitParticipantRoleNameList:
+        '/secured/catalyst/getSchemeLevelSplitParticipantRoleNameList',
       calculateFee: '/secured/catalyst/calculateFee',
       requestFeePolicyCreationApproval:
         '/secured/catalyst/requestFeePolicyCreationApproval',
+      requestFeePolicyAssignmentApproval:
+        '/secured/catalyst/requestFeePolicyAssignmentApproval',
       requestScenarioCreationApproval:
         '/secured/catalyst/requestScenarioCreationApproval'
     }
@@ -1078,7 +1085,9 @@ it('maps the supplied current-policy response into reference tier columns and sc
     await userEvent.click(
       within(dialog).getByRole('button', { name: 'Calculate' })
     );
-    expect(await within(dialog).findByText('Total Fee: 20.00 MMK')).toBeTruthy();
+    expect(
+      await within(dialog).findByText('Total Fee: 20.00 MMK')
+    ).toBeTruthy();
     expect(post).toHaveBeenLastCalledWith('/secured/catalyst/calculateFee', {
       amount: '100',
       currency: 'MMK',
@@ -1229,9 +1238,7 @@ it('filters enabled and disabled scenarios locally from one unfiltered API call'
     await screen.findByText('Enabled scenario');
     expect(screen.getByText('Disabled scenario')).toBeTruthy();
     expect(get).toHaveBeenCalledTimes(1);
-    expect(get.mock.calls[0]?.[0]).toBe(
-      '/secured/catalyst/getFeeScenarioList'
-    );
+    expect(get.mock.calls[0]?.[0]).toBe('/secured/catalyst/getFeeScenarioList');
     await userEvent.click(screen.getAllByRole('combobox')[1]);
     expect(
       screen.getAllByRole('option').map((option) => option.textContent)

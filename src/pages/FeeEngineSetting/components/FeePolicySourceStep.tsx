@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import {
-  Alert,
-  AlertIcon,
   Button,
   FormControl,
   FormErrorMessage,
@@ -14,13 +12,11 @@ import {
   Text
 } from '@chakra-ui/react';
 import CustomSelect from '@components/interface/CustomSelect';
-import { getErrorMessage } from '@helpers/errors';
 import { defaultFeeTiers } from '@helpers/fee-engine';
 import {
   useGetFeePolicyList,
   useTemplatizeFeePolicy
 } from '@hooks/services/fee-engine';
-import { type IApiErrorResponse } from '@typescript/services';
 import {
   type IFeePolicyDraft,
   type IFeePolicyListItem,
@@ -28,39 +24,37 @@ import {
 } from '@typescript/services/fee-engine';
 import { type TFunction } from 'i18next';
 
-type PolicyListQuery = ReturnType<typeof useGetFeePolicyList>;
-type SourcePolicyQuery = ReturnType<typeof useTemplatizeFeePolicy>;
+type FeePolicyListQuery = ReturnType<typeof useGetFeePolicyList>;
+type FeePolicyTemplateQuery = ReturnType<typeof useTemplatizeFeePolicy>;
 
 interface FeePolicySourceStepProps {
   draft: IFeePolicyDraft;
   scenario: IFeeScenario;
-  sourceLabels: Record<IFeePolicyDraft['source'], string>;
+  policySourceLabels: Record<IFeePolicyDraft['source'], string>;
   sourcePolicies: IFeePolicyListItem[];
   selectedSourcePolicy?: IFeePolicyListItem;
-  policyList: PolicyListQuery;
-  sourcePolicy: SourcePolicyQuery;
+  policyListQuery: FeePolicyListQuery;
+  sourcePolicyQuery: FeePolicyTemplateQuery;
   policiesUnavailable: boolean;
-  rulesUnavailable: boolean;
-  error: string;
+  validationError: string;
   isBusy: boolean;
   t: TFunction;
-  onUpdate: (changes: Partial<IFeePolicyDraft>) => void;
+  onDraftChange: (changes: Partial<IFeePolicyDraft>) => void;
 }
 
 const FeePolicySourceStep = ({
   draft,
   scenario,
-  sourceLabels,
+  policySourceLabels,
   sourcePolicies,
   selectedSourcePolicy,
-  policyList,
-  sourcePolicy,
+  policyListQuery,
+  sourcePolicyQuery,
   policiesUnavailable,
-  rulesUnavailable,
-  error,
+  validationError,
   isBusy,
   t,
-  onUpdate
+  onDraftChange
 }: FeePolicySourceStepProps) => (
   <>
     <Heading fontSize="lg">{t('ui.fe_choose_source')}</Heading>
@@ -82,15 +76,14 @@ const FeePolicySourceStep = ({
           }}
           isDisabled={isBusy}
           onClick={() =>
-            onUpdate({
+            onDraftChange({
               source,
               policyId: '',
               name: '',
-              tiers:
-                source === 'new' ? defaultFeeTiers(scenario.currency) : []
+              tiers: source === 'new' ? defaultFeeTiers(scenario.currency) : []
             })
           }>
-          {sourceLabels[source]}
+          {policySourceLabels[source]}
         </Button>
       ))}
     </SimpleGrid>
@@ -100,14 +93,14 @@ const FeePolicySourceStep = ({
         isInvalid={[
           'ui.fe_select_policy',
           'ui.fe_policy_rules_unavailable'
-        ].includes(error)}>
+        ].includes(validationError)}>
         <FormLabel>
           {t('ui.fe_select_source_policy')} · {scenario.currency}
         </FormLabel>
         <CustomSelect
           isLoading={
-            policyList.isFetching ||
-            (!!draft.policyId && sourcePolicy.isFetching)
+            policyListQuery.isFetching ||
+            (!!draft.policyId && sourcePolicyQuery.isFetching)
           }
           isDisabled={isBusy || policiesUnavailable}
           menuPortalTarget
@@ -130,11 +123,10 @@ const FeePolicySourceStep = ({
               (item) => item.id === option?.value
             );
             if (policy)
-              onUpdate({
+              onDraftChange({
                 policyId: policy.id,
                 name:
-                  policy.name +
-                  (draft.source === 'template' ? ' (copy)' : ''),
+                  policy.name + (draft.source === 'template' ? ' (copy)' : ''),
                 tiers: []
               });
           }}
@@ -146,61 +138,24 @@ const FeePolicySourceStep = ({
         </FormHelperText>
         <FormErrorMessage>
           {t(
-            error === 'ui.fe_policy_rules_unavailable'
-              ? error
+            validationError === 'ui.fe_policy_rules_unavailable'
+              ? validationError
               : 'ui.fe_select_policy'
           )}
         </FormErrorMessage>
-        {rulesUnavailable && (
-          <Alert mt={3} status="error" borderRadius="md">
-            <AlertIcon />
-            {sourcePolicy.error instanceof Error
-              ? t(sourcePolicy.error.message, {
-                  defaultValue: t('ui.fe_policy_rules_unavailable')
-                })
-              : getErrorMessage(sourcePolicy.error as IApiErrorResponse) ||
-                t('ui.fe_policy_rules_unavailable')}
-            <Button
-              type="button"
-              variant="link"
-              ml={4}
-              isLoading={sourcePolicy.isFetching}
-              onClick={() => sourcePolicy.refetch({ cancelRefetch: false })}>
-              {t('ui.rp_retry')}
-            </Button>
-          </Alert>
-        )}
-        {(policyList.isError ||
-          (policyList.isSuccess && !sourcePolicies.length)) && (
-          <Alert
-            mt={3}
-            status={policyList.isError ? 'error' : 'info'}
-            borderRadius="md">
-            <AlertIcon />
-            {t(policyList.isError ? 'ui.load_failed' : 'ui.no_data_found')}
-            <Button
-              type="button"
-              variant="link"
-              ml={4}
-              isLoading={policyList.isFetching}
-              onClick={() => policyList.refetch({ cancelRefetch: false })}>
-              {t('ui.rp_retry')}
-            </Button>
-          </Alert>
-        )}
       </FormControl>
     )}
     {draft.source !== 'existing' && (
       <FormControl
         isRequired
-        isInvalid={error === 'ui.fe_policy_name_required'}>
+        isInvalid={validationError === 'ui.fe_policy_name_required'}>
         <FormLabel htmlFor="fee-policy-name">
           {t('ui.fe_policy_name')}
         </FormLabel>
         <Input
           id="fee-policy-name"
           value={draft.name}
-          onChange={(event) => onUpdate({ name: event.target.value })}
+          onChange={(event) => onDraftChange({ name: event.target.value })}
         />
         <FormErrorMessage>{t('ui.fe_policy_name_required')}</FormErrorMessage>
       </FormControl>

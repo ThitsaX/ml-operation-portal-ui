@@ -2,20 +2,23 @@
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import { Alert, AlertIcon } from '@chakra-ui/react';
 import { useTranslation } from 'react-i18next';
-import { type IFeePolicyDraft, type IFeeScenario } from '@typescript/services/fee-engine';
+import {
+  type IFeePolicyDraft,
+  type IFeeScenario
+} from '@typescript/services/fee-engine';
 import FeePolicySummary from './FeePolicySummary';
 import FeeTierEditor from './FeeTierEditor';
 
 interface FeePolicyTiersStepProps {
   draft: IFeePolicyDraft;
   scenario: IFeeScenario;
-  onUpdate: (tiers: IFeePolicyDraft['tiers']) => void;
+  onTiersChange: (tiers: IFeePolicyDraft['tiers']) => void;
 }
 
 const FeePolicyTiersStep = ({
   draft,
   scenario,
-  onUpdate
+  onTiersChange
 }: FeePolicyTiersStepProps) => {
   const { t } = useTranslation();
 
@@ -42,7 +45,7 @@ const FeePolicyTiersStep = ({
     <FeeTierEditor
       tiers={draft.tiers}
       scenario={scenario}
-      onChange={onUpdate}
+      onTiersChange={onTiersChange}
     />
   );
 };

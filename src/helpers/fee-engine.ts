@@ -221,13 +221,19 @@ const feeSplitRecipients: Record<
 > = {
   Hub: 'Hub',
   HUB: 'Hub',
+  SchemeFeeCatalyst: 'Hub',
   Payer: 'Payer FSP',
   PAYER: 'Payer FSP',
   PAYER_FSP: 'Payer FSP',
+  PayerFeeCatalyst: 'Payer FSP',
   Payee: 'Payee FSP',
   PAYEE: 'Payee FSP',
-  PAYEE_FSP: 'Payee FSP'
+  PAYEE_FSP: 'Payee FSP',
+  PayeeFeeCatalyst: 'Payee FSP'
 };
+
+export const mapFeeRecipientRole = (role: string): FeeRecipient | null =>
+  feeSplitRecipients[role as keyof typeof feeSplitRecipients] ?? null;
 
 export const parseCurrentFeePolicy = (
   policy: ICurrentFeePolicyResponse | null
@@ -291,9 +297,10 @@ export const getFeeEngineApprovalAction = (
   if (
     ['ASSIGN_FEE_POLICY', 'ASSIGN_POLICY', 'ASSIGN_EXISTING_POLICY'].includes(
       normalized
-    ) ||
-    (normalized.includes('CREAT') && normalized.includes('POLICY'))
+    )
   )
+    return 'ASSIGN_FEE_POLICY';
+  if (normalized.includes('CREAT') && normalized.includes('POLICY'))
     return 'CREATE_FEE_POLICY';
   if (
     normalized.includes('REMOV') &&

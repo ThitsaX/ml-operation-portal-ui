@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import {
-  Alert,
-  AlertIcon,
   Box,
   Button,
-  Center,
   Flex,
   FormControl,
-  FormErrorMessage,
   FormLabel,
   Heading,
   Input,
   SimpleGrid,
-  Spinner,
   Stack,
   Td,
   Text,
@@ -21,10 +16,10 @@ import {
   VStack,
   useToast
 } from '@chakra-ui/react';
-import { memo, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSelector } from 'react-redux';
-import { useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ITimezoneOption } from 'react-timezone-select';
 import { FiPlus } from 'react-icons/fi';
 import { getErrorMessage } from '@helpers/errors';
@@ -64,14 +59,21 @@ const FeeEngineSetting = () => {
   const user = useGetUserState();
   const canRequestApproval = hasActionPermission('CreateApprovalRequest');
   const currencies = useGetCurrencyList();
-  const timezone = useSelector<RootState, ITimezoneOption>(
+  const selectedTimezone = useSelector<RootState, ITimezoneOption>(
     (state) => state.app.selectedTimezone
-  ).value;
+  );
+  const timezone = selectedTimezone.value;
+  const location = useLocation();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedId = searchParams.get('scenario');
-  const [query, setQuery] = useState('');
-  const [currency, setCurrency] = useState('All');
-  const [status, setStatus] = useState<'ALL' | 'true' | 'false'>('ALL');
+  const selectedScenarioId = searchParams.get('scenario');
+  const routeScenario = (location.state as { scenario?: IFeeScenario } | null)
+    ?.scenario;
+  const [scenarioSearch, setScenarioSearch] = useState('');
+  const [currencyFilter, setCurrencyFilter] = useState('All');
+  const [scenarioStatusFilter, setScenarioStatusFilter] = useState<
+    'ALL' | 'true' | 'false'
+  >('ALL');
   const [isSaving, setIsSaving] = useState(false);
   const [wizard, setWizard] = useState(false);
   const [modal, setModal] = useState<
@@ -80,19 +82,41 @@ const FeeEngineSetting = () => {
   const [inspectedSchedule, setInspectedSchedule] =
     useState<IFeeSchedule | null>(null);
   const [testPolicy, setTestPolicy] = useState<IFeePolicy | null>(null);
-  const { data, isLoading, isError, refetch, isFetching } =
-    useGetFeeEngineData();
-  const request = useRequestFeeEngineChange(
+  const {
+    data: fetchedData,
+    isLoading,
+    isError,
+    error
+  } = useGetFeeEngineData();
+  const feeEngineRequest = useRequestFeeEngineChange(
     user.data?.name || user.data?.email || t('ui.user')
   );
+  useEffect(() => {
+    if (!isError) return;
+    const description =
+      getErrorMessage(error as IApiErrorResponse) ||
+      t('ui.something_went_wrong');
+    toast({
+      title: t('ui.fe_load_failed'),
+      position: 'top',
+      description,
+      status: 'error',
+      duration: 3000,
+      isClosable: true
+    });
+  }, [error, isError, t, toast]);
+
   const formatDate = (value: string) =>
     formatEpochToTZ(Date.parse(value), timezone, 'YYYY-MM-DDTHH:mm:ssZ');
-  const submit = (change: FeeEngineChange) => {
+  const formatLastUpdated = (value: string) =>
+    formatEpochToTZ(Date.parse(value), timezone, 'DD/MM/YYYY hh:mm:ss A');
+
+  const handleFeeEngineChange = (change: FeeEngineChange) => {
     if (pendingSubmission.current) return pendingSubmission.current;
     setIsSaving(true);
     const submission = (async () => {
       try {
-        await request.mutateAsync(change);
+        await feeEngineRequest.mutateAsync(change);
         setWizard(false);
         setModal(null);
         toast({
@@ -106,7 +130,7 @@ const FeeEngineSetting = () => {
                   ? change.data.enabled
                     ? 'ui.fe_activation_request_submitted'
                     : 'ui.fe_deactivation_request_submitted'
-                  : 'ui.rp_request_saved'
+                  : 'ui.fe_request_saved'
           ),
           status: 'success',
           duration: 3000,
@@ -123,73 +147,82 @@ const FeeEngineSetting = () => {
     void submission.then(clearSubmission, clearSubmission);
     return submission;
   };
-  if (isLoading)
-    return (
-      <Center minH="320px">
-        <Spinner color="primary" size="xl" />
-      </Center>
-    );
-  if (isError || !data)
-    return (
-      <Alert status="error">
-        <AlertIcon />
-        {t('ui.fe_load_failed')}
-        <Button
-          ml={4}
-          isLoading={isFetching}
-          onClick={() => refetch({ cancelRefetch: false })}>
-          {t('ui.rp_retry')}
-        </Button>
-      </Alert>
-    );
-  const scenario = data.scenarios.find((item) => item.id === selectedId);
-  const inspectedPolicy = data.policies.find(
+  const feeEngineData = fetchedData ?? {
+    total: 0,
+    totalPages: 0,
+    scenarios: [],
+    policies: [],
+    schedules: [],
+    requests: []
+  };
+  const selectedScenario =
+    routeScenario?.id === selectedScenarioId
+      ? routeScenario
+      : feeEngineData.scenarios.find((item) => item.id === selectedScenarioId);
+  useEffect(() => {
+    if (selectedScenarioId && !selectedScenario && !isLoading && !isError) {
+      toast({
+        title: t('ui.error'),
+        position: 'top',
+        description: t('ui.fe_scenario_not_found'),
+        status: 'error',
+        duration: 3000,
+        isClosable: true
+      });
+    }
+  }, [isError, isLoading, selectedScenario, selectedScenarioId, t, toast]);
+  const inspectedPolicy = feeEngineData.policies.find(
     (item) => item.id === inspectedSchedule?.policyId
   );
-  const scenarios = data.scenarios
+  const filteredScenarios = feeEngineData.scenarios
     .filter(
       (item) =>
-        (status === 'ALL' || item.enabled === (status === 'true')) &&
-        (currency === 'All' || item.currency === currency) &&
+        (scenarioStatusFilter === 'ALL' ||
+          item.enabled === (scenarioStatusFilter === 'true')) &&
+        (currencyFilter === 'All' || item.currency === currencyFilter) &&
         `${item.name} ${item.id}`
           .toLowerCase()
-          .includes(query.trim().toLowerCase())
+          .includes(scenarioSearch.trim().toLowerCase())
     )
     .sort((left, right) => Number(right.enabled) - Number(left.enabled));
 
   return (
-    <SettingsPage isDetail={!!selectedId} pendingLayout={!selectedId}>
+    <SettingsPage
+      isDetail={!!selectedScenarioId}
+      pendingLayout={!selectedScenarioId}>
       <VStack
         align="flex-start"
         minW={0}
         w="full"
         h="full"
-        p={!selectedId ? 3 : 0}
-        spacing={!selectedId ? 0 : 6}
-        mt={!selectedId ? 10 : 0}>
-        {scenario ? (
+        p={!selectedScenarioId ? 3 : 0}
+        spacing={!selectedScenarioId ? 0 : 6}
+        mt={!selectedScenarioId ? 10 : 0}>
+        {selectedScenario ? (
           wizard ? (
             <FeePolicyWizard
-              key={scenario.id}
-              scenario={scenario}
+              key={selectedScenario.id}
+              scenario={selectedScenario}
               timezone={timezone}
               isSaving={isSaving}
               onCancel={() => {
                 if (!pendingSubmission.current) setWizard(false);
               }}
               onSubmit={(draft) =>
-                submit({
+                handleFeeEngineChange({
                   action: 'ASSIGN_POLICY',
-                  data: { scenarioId: scenario.id, draft }
+                  data: { scenarioId: selectedScenario.id, draft }
                 })
               }
             />
           ) : (
             <FeeScenarioDetails
-              key={scenario.id}
-              data={data}
-              scenario={scenario}
+              key={selectedScenario.id}
+              data={feeEngineData}
+              scenario={selectedScenario}
               formatDate={formatDate}
+              formatLastUpdated={formatLastUpdated}
+              timezoneLabel={selectedTimezone.label}
               onBack={() => {
                 setSearchParams({});
                 setWizard(false);
@@ -211,15 +244,22 @@ const FeeEngineSetting = () => {
               }}
             />
           )
-        ) : selectedId ? (
-          <Stack>
-            <Alert status="warning">
-              <AlertIcon />
-              {t('ui.fe_scenario_not_found')}
-            </Alert>
-            <Button onClick={() => setSearchParams({})}>
-              {t('ui.fe_all_scenarios')}
-            </Button>
+        ) : selectedScenarioId ? (
+          <Stack spacing={6} w="full">
+            <Heading fontSize="2xl" fontWeight="bold">
+              {selectedScenarioId}
+            </Heading>
+            <Box
+              borderWidth="1px"
+              borderColor="gray.200"
+              borderRadius="lg"
+              p={6}>
+              <Text color="gray.600">
+                {isLoading
+                  ? t('ui.fe_loading_scenario')
+                  : t('ui.fe_scenario_not_found')}
+              </Text>
+            </Box>
           </Stack>
         ) : (
           <>
@@ -265,11 +305,11 @@ const FeeEngineSetting = () => {
                 <Input
                   id="scenario-search"
                   placeholder={t('ui.fe_search_scenario_placeholder')}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
+                  value={scenarioSearch}
+                  onChange={(event) => setScenarioSearch(event.target.value)}
                 />
               </FormControl>
-              <FormControl isInvalid={currencies.isError}>
+              <FormControl>
                 <FormLabel>{t('ui.fe_currency')}</FormLabel>
                 <CustomSelect
                   options={[
@@ -280,54 +320,46 @@ const FeeEngineSetting = () => {
                     }))
                   ]}
                   value={{
-                    value: currency,
-                    label: currency === 'All' ? t('ui.all') : currency
+                    value: currencyFilter,
+                    label:
+                      currencyFilter === 'All' ? t('ui.all') : currencyFilter
                   }}
                   isLoading={currencies.isFetching}
                   isDisabled={currencies.isLoading || currencies.isError}
-                  onChange={(option) => setCurrency(option?.value ?? 'All')}
+                  onChange={(option) =>
+                    setCurrencyFilter(option?.value ?? 'All')
+                  }
                 />
-                <FormErrorMessage>
-                  {t('ui.load_failed')}
-                  <Button
-                    variant="link"
-                    size="sm"
-                    ml={2}
-                    isLoading={currencies.isFetching}
-                    onClick={() =>
-                      currencies.refetch({ cancelRefetch: false })
-                    }>
-                    {t('ui.rp_retry')}
-                  </Button>
-                </FormErrorMessage>
               </FormControl>
               <FormControl>
-                <FormLabel>{t('ui.rp_status')}</FormLabel>
+                <FormLabel>{t('ui.fe_status')}</FormLabel>
                 <CustomSelect
                   options={[
                     { value: 'ALL', label: t('ui.all') },
-                    { value: 'true', label: t('ui.rp_enabled') },
-                    { value: 'false', label: t('ui.rp_disabled') }
+                    { value: 'true', label: t('ui.fe_enabled') },
+                    { value: 'false', label: t('ui.fe_disabled') }
                   ]}
                   value={{
-                    value: status,
+                    value: scenarioStatusFilter,
                     label:
-                      status === 'ALL'
+                      scenarioStatusFilter === 'ALL'
                         ? t('ui.all')
                         : t(
-                            status === 'true'
-                              ? 'ui.rp_enabled'
-                              : 'ui.rp_disabled'
+                            scenarioStatusFilter === 'true'
+                              ? 'ui.fe_enabled'
+                              : 'ui.fe_disabled'
                           )
                   }}
                   onChange={(option) =>
-                    setStatus((option?.value as typeof status) ?? 'ALL')
+                    setScenarioStatusFilter(
+                      (option?.value as typeof scenarioStatusFilter) ?? 'ALL'
+                    )
                   }
                 />
               </FormControl>
             </SimpleGrid>
             <SettingsTable
-              resetPageKey={`${query}-${currency}-${status}`}
+              resetPageKey={`${scenarioSearch}-${currencyFilter}-${scenarioStatusFilter}`}
               columns={[
                 {
                   Header: t('ui.fe_scenario'),
@@ -345,27 +377,30 @@ const FeeEngineSetting = () => {
                 {
                   Header: () => (
                     <Text w="full" textAlign="center">
-                      {t('ui.rp_status')}
+                      {t('ui.fe_status')}
                     </Text>
                   ),
                   id: 'status',
                   accessor: (item: IFeeScenario) =>
-                    t(item.enabled ? 'ui.rp_enabled' : 'ui.rp_disabled')
+                    t(item.enabled ? 'ui.fe_enabled' : 'ui.fe_disabled')
                 },
-                { Header: t('ui.rp_action'), id: 'action', disableSortBy: true }
+                { Header: t('ui.fe_action'), id: 'action', disableSortBy: true }
               ]}
               defaultPageSize={10}
-              rows={scenarios}
+              rows={filteredScenarios}
               emptyText={t('ui.fe_no_scenarios')}
               renderRow={(item) => (
                 <Tr key={item.id}>
                   <Td>
                     <Text fontWeight="semibold">{item.name}</Text>
+                    <Text color="gray.600" fontSize="sm" mt={1}>
+                      {item.id}
+                    </Text>
                   </Td>
                   <Td textAlign="center">{item.currency}</Td>
                   <Td textAlign="center">
                     <Text fontWeight="medium">
-                      {t(item.enabled ? 'ui.rp_enabled' : 'ui.rp_disabled')}
+                      {t(item.enabled ? 'ui.fe_enabled' : 'ui.fe_disabled')}
                     </Text>
                   </Td>
                   <Td>
@@ -373,10 +408,13 @@ const FeeEngineSetting = () => {
                       size="sm"
                       colorScheme="blue"
                       onClick={() => {
-                        setSearchParams({ scenario: item.id });
+                        navigate(
+                          `${location.pathname}?scenario=${encodeURIComponent(item.id)}`,
+                          { state: { scenario: item } }
+                        );
                         setWizard(false);
                       }}>
-                      {t('ui.rp_manage')}
+                      {t('ui.fe_manage')}
                     </Button>
                   </Td>
                 </Tr>
@@ -388,7 +426,7 @@ const FeeEngineSetting = () => {
           <CreateScenarioModal
             isSaving={isSaving}
             onClose={closeModal}
-            onSubmit={submit}
+            onSubmit={handleFeeEngineChange}
           />
         )}
         <ConfirmDialog
@@ -399,35 +437,38 @@ const FeeEngineSetting = () => {
             t(
               modal === 'remove'
                 ? 'ui.fe_request_removal'
-                : scenario?.enabled
-                  ? 'ui.rp_request_disable'
-                  : 'ui.rp_request_enable'
+                : selectedScenario?.enabled
+                  ? 'ui.fe_request_disable'
+                  : 'ui.fe_request_enable'
             )
           )}
           message={t('ui.fe_change_confirmation')}
-          confirmText={t('ui.rp_request_approval')}
+          confirmText={t('ui.fe_request_approval')}
           onConfirm={async () => {
             if (pendingSubmission.current || isSaving) return;
             try {
               if (modal === 'remove' && inspectedSchedule)
-                await submit({
+                await handleFeeEngineChange({
                   action: 'REMOVE_SCHEDULE',
                   data: { scheduleId: inspectedSchedule.id }
                 });
-              else if (scenario)
-                await submit({
+              else if (selectedScenario)
+                await handleFeeEngineChange({
                   action: 'SET_SCENARIO_STATUS',
-                  data: { scenarioId: scenario.id, enabled: !scenario.enabled }
+                  data: {
+                    scenarioId: selectedScenario.id,
+                    enabled: !selectedScenario.enabled
+                  }
                 });
             } catch (error) {
               toast({
                 description:
                   error instanceof Error
                     ? t(error.message, {
-                        defaultValue: t('ui.rp_request_failed')
+                        defaultValue: t('ui.fe_request_failed')
                       })
                     : getErrorMessage(error as IApiErrorResponse) ||
-                      t('ui.rp_request_failed'),
+                      t('ui.fe_request_failed'),
                 status: 'error',
                 isClosable: true,
                 duration: 3000
@@ -441,7 +482,7 @@ const FeeEngineSetting = () => {
           policy={
             modal === 'test' ? (testPolicy ?? undefined) : inspectedPolicy
           }
-          scenario={scenario}
+          scenario={selectedScenario}
           schedule={
             modal === 'schedule' ? (inspectedSchedule ?? undefined) : undefined
           }

@@ -9,11 +9,13 @@ import {
   Heading,
   SimpleGrid,
   Stack,
-  Text
+  Text,
+  useToast
 } from '@chakra-ui/react';
 import { useEffect, useRef, useState } from 'react';
 import moment from 'moment-timezone';
 import { useTranslation } from 'react-i18next';
+import { FiArrowLeft } from 'react-icons/fi';
 import { getErrorMessage } from '@helpers/errors';
 import { formatEpochToTZ } from '@helpers/dateHelper';
 import { defaultFeeTiers, validateFeeTiers } from '@helpers/fee-engine';
@@ -48,10 +50,11 @@ const FeePolicyWizard = ({
   onSubmit
 }: FeePolicyWizardProps) => {
   const { t } = useTranslation();
-  const submitting = useRef(false);
+  const toast = useToast();
+  const submissionInProgress = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [step, setStep] = useState(0);
-  const [error, setError] = useState('');
+  const [currentStep, setCurrentStep] = useState(0);
+  const [wizardError, setWizardError] = useState('');
   const [draft, setDraft] = useState<IFeePolicyDraft>({
     source: 'new',
     policyId: '',
@@ -61,65 +64,109 @@ const FeePolicyWizard = ({
     timezone
   });
   const isBusy = isSaving || isSubmitting;
-  const update = (changes: Partial<IFeePolicyDraft>) => {
+  const updateDraft = (changes: Partial<IFeePolicyDraft>) => {
     setDraft((value) => ({ ...value, ...changes }));
-    setError('');
+    setWizardError('');
   };
-  const policyList = useGetFeePolicyList(scenario.currency, {
+  const policyListQuery = useGetFeePolicyList(scenario.currency, {
     enabled: draft.source !== 'new'
   });
-  const sourcePolicies = (policyList.data ?? []).filter(
+  useEffect(() => {
+    if (!policyListQuery.isError) return;
+    toast({
+      title: t('ui.error'),
+      position: 'top',
+      description:
+        getErrorMessage(policyListQuery.error as IApiErrorResponse) ||
+        t('ui.something_went_wrong'),
+      status: 'error',
+      duration: 3000,
+      isClosable: true
+    });
+  }, [policyListQuery.error, policyListQuery.isError, t, toast]);
+  const sourcePolicies = (policyListQuery.data ?? []).filter(
     (policy) => policy.transactionCurrency === scenario.currency
   );
   const selectedSourcePolicy = sourcePolicies.find(
     (policy) => policy.id === draft.policyId
   );
   const policiesUnavailable =
-    policyList.isLoading || policyList.isError || !sourcePolicies.length;
-  const sourcePolicy = useTemplatizeFeePolicy(draft.policyId, {
+    policyListQuery.isLoading ||
+    policyListQuery.isError ||
+    !sourcePolicies.length;
+  const sourcePolicyQuery = useTemplatizeFeePolicy(draft.policyId, {
     enabled: draft.source !== 'new' && !!selectedSourcePolicy
   });
+  useEffect(() => {
+    if (!sourcePolicyQuery.isError || !draft.policyId) return;
+    toast({
+      title: t('ui.error'),
+      position: 'top',
+      description:
+        sourcePolicyQuery.error instanceof Error
+          ? t(sourcePolicyQuery.error.message, {
+              defaultValue: t('ui.fe_policy_rules_unavailable')
+            })
+          : getErrorMessage(sourcePolicyQuery.error as IApiErrorResponse) ||
+            t('ui.fe_policy_rules_unavailable'),
+      status: 'error',
+      duration: 3000,
+      isClosable: true
+    });
+  }, [
+    draft.policyId,
+    sourcePolicyQuery.error,
+    sourcePolicyQuery.isError,
+    t,
+    toast
+  ]);
   const sourcePolicyMatches =
-    !!sourcePolicy.data &&
-    sourcePolicy.data.id === draft.policyId &&
-    sourcePolicy.data.currency === scenario.currency;
+    !!sourcePolicyQuery.data &&
+    sourcePolicyQuery.data.id === draft.policyId &&
+    sourcePolicyQuery.data.currency === scenario.currency;
   const rulesUnavailable =
-    sourcePolicy.isError || (sourcePolicy.isSuccess && !sourcePolicyMatches);
-  const isNextDisabled =
+    sourcePolicyQuery.isError ||
+    (sourcePolicyQuery.isSuccess && !sourcePolicyMatches);
+  const isNextButtonDisabled =
     isBusy ||
-    (step === 0 &&
+    (currentStep === 0 &&
       draft.source !== 'new' &&
       (policiesUnavailable ||
         (!!draft.policyId &&
-          (sourcePolicy.isFetching ||
+          (sourcePolicyQuery.isFetching ||
             rulesUnavailable ||
             !draft.tiers.length))));
 
   useEffect(() => {
-    if (!sourcePolicyMatches || !sourcePolicy.data) return;
-    const policy = sourcePolicy.data;
+    if (!sourcePolicyMatches || !sourcePolicyQuery.data) return;
+    const policy = sourcePolicyQuery.data;
     setDraft((value) =>
       value.source !== 'new' && value.policyId === policy.id
         ? { ...value, tiers: JSON.parse(JSON.stringify(policy.tiers)) }
         : value
     );
-    setError('');
-  }, [sourcePolicy.data, sourcePolicyMatches, draft.source, draft.policyId]);
+    setWizardError('');
+  }, [
+    sourcePolicyQuery.data,
+    sourcePolicyMatches,
+    draft.source,
+    draft.policyId
+  ]);
 
-  const steps = [
+  const wizardSteps = [
     t('ui.fe_policy'),
     t('ui.fe_tiers_distribution'),
     t('ui.fe_effective_time'),
     t('ui.fe_review_test')
   ];
 
-  const sourceLabels = {
+  const policySourceLabels = {
     new: t('ui.fe_new_policy'),
     template: t('ui.fe_copy_policy'),
     existing: t('ui.fe_assign_existing')
   };
 
-  const validation = () => {
+  const validateCurrentStep = () => {
     if (
       draft.source !== 'new' &&
       (!selectedSourcePolicy || policiesUnavailable)
@@ -128,28 +175,30 @@ const FeePolicyWizard = ({
     if (draft.source !== 'new' && !draft.tiers.length)
       return 'ui.fe_policy_rules_unavailable';
     if (!draft.name.trim()) return 'ui.fe_policy_name_required';
-    if (step >= 1) {
+    if (currentStep >= 1) {
       const message = validateFeeTiers(draft.tiers, scenario.precision);
       if (message) return message;
     }
-    if (step >= 2) {
-      if (!moment.tz.zone(draft.timezone)) return 'ui.rp_timezone_required';
+    if (currentStep >= 2) {
+      if (!moment.tz.zone(draft.timezone)) return 'ui.fe_timezone_required';
       const time = parseScheduledDateTime(draft.effectiveAt, draft.timezone);
       if (!time || Date.parse(time) <= Date.now())
-        return 'ui.rp_future_required';
+        return 'ui.fe_future_required';
     }
     return '';
   };
 
-  const hasInlineError =
-    (step === 0 &&
+  const isInlineError =
+    (currentStep === 0 &&
       [
         'ui.fe_select_policy',
         'ui.fe_policy_name_required',
         'ui.fe_policy_rules_unavailable'
-      ].includes(error)) ||
-    (step === 2 &&
-      ['ui.rp_future_required', 'ui.rp_timezone_required'].includes(error));
+      ].includes(wizardError)) ||
+    (currentStep === 2 &&
+      ['ui.fe_future_required', 'ui.fe_timezone_required'].includes(
+        wizardError
+      ));
 
   const effectiveAt = parseScheduledDateTime(draft.effectiveAt, draft.timezone);
   const formattedEffectiveAt = effectiveAt
@@ -159,42 +208,41 @@ const FeePolicyWizard = ({
         'YYYY-MM-DDTHH:mm:ssZ'
       )
     : '';
-    
-  const renderStep = () => {
-    if (step === 0)
+
+  const renderCurrentStep = () => {
+    if (currentStep === 0)
       return (
         <FeePolicySourceStep
           draft={draft}
           scenario={scenario}
-          sourceLabels={sourceLabels}
+          policySourceLabels={policySourceLabels}
           sourcePolicies={sourcePolicies}
           selectedSourcePolicy={selectedSourcePolicy}
-          policyList={policyList}
-          sourcePolicy={sourcePolicy}
+          policyListQuery={policyListQuery}
+          sourcePolicyQuery={sourcePolicyQuery}
           policiesUnavailable={policiesUnavailable}
-          rulesUnavailable={rulesUnavailable}
-          error={error}
+          validationError={wizardError}
           isBusy={isBusy}
           t={t}
-          onUpdate={update}
+          onDraftChange={updateDraft}
         />
       );
-    if (step === 1)
+    if (currentStep === 1)
       return (
         <FeePolicyTiersStep
           draft={draft}
           scenario={scenario}
-          onUpdate={(tiers) => update({ tiers })}
+          onTiersChange={(tiers) => updateDraft({ tiers })}
         />
       );
-    if (step === 2)
+    if (currentStep === 2)
       return (
         <FeePolicyEffectiveTimeStep
           draft={draft}
           isBusy={isBusy}
-          error={error}
+          validationError={wizardError}
           t={t}
-          onUpdate={update}
+          onDraftChange={updateDraft}
         />
       );
     return (
@@ -202,7 +250,8 @@ const FeePolicyWizard = ({
         draft={draft}
         scenario={scenario}
         formattedEffectiveAt={formattedEffectiveAt}
-        sourceLabels={sourceLabels}
+        policySourceLabels={policySourceLabels}
+        sourcePolicyName={selectedSourcePolicy?.name}
         t={t}
       />
     );
@@ -221,12 +270,16 @@ const FeePolicyWizard = ({
       pointerEvents={isBusy ? 'none' : undefined}>
       <Button
         alignSelf="start"
-        variant="ghost"
+        bg="blue.500"
+        color="white"
+        leftIcon={<FiArrowLeft />}
+        _hover={{ bg: 'blue.600' }}
+        _active={{ bg: 'blue.700' }}
         onClick={() => {
-          if (!submitting.current && !isSaving) onCancel();
+          if (!submissionInProgress.current && !isSaving) onCancel();
         }}
         isDisabled={isBusy}>
-        ← {t('ui.fe_back_scenario')}
+        {t('ui.fe_back_scenario')}
       </Button>
       <Box>
         <Heading fontSize="xl">{t('ui.fe_create_assign')}</Heading>
@@ -235,26 +288,26 @@ const FeePolicyWizard = ({
         </Text>
       </Box>
       <SimpleGrid columns={{ base: 2, lg: 4 }} spacing={3}>
-        {steps.map((label, index) => (
+        {wizardSteps.map((label, index) => (
           <Box
             key={label}
             p={3}
             borderRadius="md"
-            bg={index === step ? 'blue.50' : 'gray.50'}
-            color={index === step ? 'blue.600' : 'gray.600'}
+            bg={index === currentStep ? 'blue.50' : 'gray.50'}
+            color={index === currentStep ? 'blue.600' : 'gray.600'}
             fontWeight="semibold"
-            aria-current={index === step ? 'step' : undefined}>
+            aria-current={index === currentStep ? 'step' : undefined}>
             {index + 1}. {label}
           </Box>
         ))}
       </SimpleGrid>
       <Box borderWidth="1px" borderRadius="lg" p={{ base: 3, md: 6 }}>
         <Stack spacing={5}>
-          {renderStep()}
-          {error && !hasInlineError && (
+          {renderCurrentStep()}
+          {wizardError && !isInlineError && (
             <Alert status="error" borderRadius="md">
               <AlertIcon />
-              {t(error, { defaultValue: error })}
+              {t(wizardError, { defaultValue: wizardError })}
             </Alert>
           )}
           <Flex justify="space-between" gap={3}>
@@ -263,47 +316,57 @@ const FeePolicyWizard = ({
               variant="outline"
               isDisabled={isBusy}
               onClick={(event) => {
-                if (event.detail > 1 || submitting.current || isSaving) return;
-                if (!step) onCancel();
+                if (
+                  event.detail > 1 ||
+                  submissionInProgress.current ||
+                  isSaving
+                )
+                  return;
+                if (!currentStep) onCancel();
                 else {
-                  setStep(step - 1);
-                  setError('');
+                  setCurrentStep(currentStep - 1);
+                  setWizardError('');
                 }
               }}>
-              {t(step ? 'ui.fe_back' : 'ui.cancel')}
+              {t(currentStep ? 'ui.fe_back' : 'ui.cancel')}
             </Button>
             <Button
               colorScheme="blue"
               isLoading={isBusy}
-              isDisabled={isNextDisabled}
+              isDisabled={isNextButtonDisabled}
               onClick={async (event) => {
-                if (event.detail > 1 || submitting.current || isSaving) return;
-                const message = validation();
+                if (
+                  event.detail > 1 ||
+                  submissionInProgress.current ||
+                  isSaving
+                )
+                  return;
+                const message = validateCurrentStep();
                 if (message) {
-                  setError(message);
+                  setWizardError(message);
                   return;
                 }
-                if (step < 3) {
-                  setStep(step + 1);
+                if (currentStep < 3) {
+                  setCurrentStep(currentStep + 1);
                   return;
                 }
-                submitting.current = true;
+                submissionInProgress.current = true;
                 setIsSubmitting(true);
                 try {
                   await onSubmit(draft);
                 } catch (failure) {
-                  setError(
+                  setWizardError(
                     failure instanceof Error
                       ? failure.message
                       : getErrorMessage(failure as IApiErrorResponse) ||
-                          'ui.rp_request_failed'
+                          'ui.fe_request_failed'
                   );
                 } finally {
-                  submitting.current = false;
+                  submissionInProgress.current = false;
                   setIsSubmitting(false);
                 }
               }}>
-              {t(step < 3 ? 'ui.fe_next' : 'ui.rp_request_approval')}
+              {t(currentStep < 3 ? 'ui.fe_next' : 'ui.fe_request_approval')}
             </Button>
           </Flex>
         </Stack>

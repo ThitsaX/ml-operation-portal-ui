@@ -2,7 +2,6 @@
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import { useToast } from '@chakra-ui/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ConfirmDialog } from '@components/interface/ConfirmationDialog';
 import { getErrorMessage } from '@helpers/errors';
@@ -33,48 +32,48 @@ const FeeEngineApprovalsTab = ({
   const toast = useToast();
   const hasDecisionPermission = hasActionPermission('ModifyApprovalAction');
   const query = useGetFeeApprovalList();
-  const queryClient = useQueryClient();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitting = useRef(false);
   const [decision, setDecision] = useState<{
     row: IFeeApproval;
     action: FeeApprovalDecision;
   } | null>(null);
+
+  const feeApprovals = useMemo(() => query.data ?? [], [query.data]);
+
   const rows = useMemo(
-    () =>
-      query.isError
-        ? []
-        : (query.data ?? []).filter(
-            (row) =>
-              row.requestCategory === 'FEE' && row.action === filterStatus
-          ),
-    [query.data, query.isError, filterStatus]
+    () => feeApprovals.filter((row) => row.action === filterStatus),
+    [feeApprovals, filterStatus]
   );
+
   useEffect(() => onCountChange(rows.length), [rows.length, onCountChange]);
+
   useEffect(() => {
     if (query.isError) {
+      const description =
+        getErrorMessage(query.error as IApiErrorResponse) ||
+        t('ui.something_went_wrong');
       toast({
-        title: t('ui.failed_to_fetch_pending_approvals'),
+        title: t('ui.failed_to_fetch_fee_approvals'),
         position: 'top',
-        description:
-          getErrorMessage(query.error as IApiErrorResponse) ||
-          t('ui.something_went_wrong'),
+        description,
         status: 'error',
         duration: 3000,
         isClosable: true
       });
     }
   }, [query.isError, query.error, t, toast]);
-  const close = () => {
+
+  const closeDecisionDialog = () => {
     if (!submitting.current) setDecision(null);
   };
-  const confirm = async () => {
-    if (submitting.current || !decision) return;
-    const { row, action } = decision;
+
+  const handleApprovalAction = async (
+    row: IFeeApproval,
+    action: FeeApprovalDecision
+  ) => {
     const requestedAction = getFeeEngineApprovalAction(row.requestedAction);
     const fallback = `Failed to ${action === PendingApprovalStatus.APPROVED ? 'approve' : 'reject'} request.`;
-    submitting.current = true;
-    setIsSubmitting(true);
     try {
       if (!requestedAction || !hasDecisionPermission) {
         throw new Error(fallback);
@@ -82,20 +81,13 @@ const FeeEngineApprovalsTab = ({
       await processFeeScenarioApproval({
         requestedAction,
         approvalRequestId: row.approvalRequestId,
-        action: decision.action
+        action
       });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['getFeeApprovalList'] }),
-        queryClient.invalidateQueries({ queryKey: ['getFeeEngineData'] }),
-        queryClient.invalidateQueries({ queryKey: ['getCurrentFeePolicy'] }),
-        queryClient.invalidateQueries({
-          queryKey: ['getFeePolicyScheduleList']
-        })
-      ]);
+      await query.refetch();
       toast({
-        title: decision.action,
+        title: action,
         position: 'top',
-        description: `${row.requestedBy}'s ${t('ui.request').toLowerCase()} ${decision.action.toLowerCase()}.`,
+        description: `${row.requestedBy}'s ${t('ui.request').toLowerCase()} ${action.toLowerCase()}.`,
         status: 'success',
         duration: 3000,
         isClosable: true
@@ -104,20 +96,28 @@ const FeeEngineApprovalsTab = ({
       toast({
         position: 'top',
         title: t('ui.error'),
-        description:
-          (error instanceof Error
-            ? error.message
-            : getErrorMessage(error as IApiErrorResponse)) || fallback,
+        description: getErrorMessage(error as IApiErrorResponse) || fallback,
         status: 'error',
         duration: 3000,
         isClosable: true
       });
-    } finally {
+    }
+  };
+
+  const handleDecisionConfirm = async () => {
+    if (submitting.current || !decision) return;
+    const { row, action } = decision;
+    submitting.current = true;
+    setIsSubmitting(true);
+    try {
+      await handleApprovalAction(row, action);
       setDecision(null);
+    } finally {
       submitting.current = false;
       setIsSubmitting(false);
     }
   };
+
   return (
     <>
       <ApprovalRequestsTable
@@ -152,9 +152,9 @@ const FeeEngineApprovalsTab = ({
             ? 'ui.approve'
             : 'ui.reject'
         )}
-        onConfirm={confirm}
+        onConfirm={handleDecisionConfirm}
         cancelText={t('ui.cancel')}
-        onCancel={close}
+        onCancel={closeDecisionDialog}
         isLoading={isSubmitting}
       />
     </>
