@@ -9,7 +9,7 @@ import {
 import { scheduledDateTimeToEpoch } from '@helpers/settings-date';
 import { createFeeScenarioSchema } from '@helpers/form/fee-engine';
 import { PendingApprovalStatus } from '@typescript/services/pending-approvals';
-import { type FeeScenarioApprovalAction } from '@typescript/services/fee-engine';
+import { type FeeEngineApprovalAction } from '@typescript/services/fee-engine';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import {
   calculateFee,
@@ -50,13 +50,23 @@ jest.mock('@helpers/api', () => {
         '/secured/catalyst/processScenarioActivationApproval',
       processScenarioDeactivationApproval:
         '/secured/catalyst/processScenarioDeactivationApproval',
+      processFeePolicyAssignmentApproval:
+        '/secured/catalyst/processFeePolicyAssignmentApproval',
+      processFeePolicyScheduleRemovalApproval:
+        '/secured/catalyst/processFeePolicyScheduleRemovalApproval',
       getFeeScenarioList: '/secured/catalyst/getFeeScenarioList',
       getFeePolicyList: '/secured/catalyst/getFeePolicyList',
       requestFeePolicyCreationApproval:
         '/secured/catalyst/requestFeePolicyCreationApproval',
+      requestFeePolicyAssignmentApproval:
+        '/secured/catalyst/requestFeePolicyAssignmentApproval',
+      requestFeePolicyScheduleRemovalApproval:
+        '/secured/catalyst/requestFeePolicyScheduleRemovalApproval',
       getFeeApprovalList: '/secured/catalyst/getFeeApprovalList',
       getFeePolicyScheduleList: '/secured/catalyst/getFeePolicyScheduleList',
       getCurrentFeePolicy: '/secured/catalyst/getCurrentFeePolicy',
+      getSchemeLevelSplitParticipantRoleNameList:
+        '/secured/catalyst/getSchemeLevelSplitParticipantRoleNameList',
       requestScenarioDeactivationApproval:
         '/secured/catalyst/requestScenarioDeactivationApproval',
       requestScenarioActivationApproval:
@@ -270,6 +280,53 @@ describe('Fee Engine scenario API', () => {
     expect(data.schedules).toEqual([]);
   });
 
+  it('posts an assignment approval with the backend assignment payload', async () => {
+    const payload = {
+      scenarioId: '915564747166846976',
+      scenarioName: 'PERSON_TO_PERSON',
+      currency: 'MMK',
+      feePolicyId: '915566385822699520',
+      feePolicyName: 'PERSON_TO_PERSON 4',
+      effectiveAt: '1796494273'
+    };
+    const post = scenarioPost();
+    post.mockResolvedValueOnce({ data: {} });
+    await service.requestFeePolicyAssignmentApproval(payload);
+    expect(post).toHaveBeenLastCalledWith(
+      '/secured/catalyst/requestFeePolicyAssignmentApproval',
+      payload
+    );
+    expect(api.generateAccessToken).toHaveBeenLastCalledWith({
+      method: 'POST',
+      uri: '/secured/catalyst/requestFeePolicyAssignmentApproval',
+      secret: 'test-secret',
+      payload
+    });
+  });
+
+  it('posts a schedule removal approval with the backend removal payload', async () => {
+    const payload = {
+      scenarioId: '123',
+      scenarioName: 'Testing',
+      currency: 'MMK',
+      feePolicyName: 'PERSON_TO_PERSON 4',
+      policyScheduleId: '915566385822699520'
+    };
+    const post = scenarioPost();
+    post.mockResolvedValueOnce({ data: {} });
+    await service.requestFeePolicyScheduleRemovalApproval(payload);
+    expect(post).toHaveBeenLastCalledWith(
+      '/secured/catalyst/requestFeePolicyScheduleRemovalApproval',
+      payload
+    );
+    expect(api.generateAccessToken).toHaveBeenLastCalledWith({
+      method: 'POST',
+      uri: '/secured/catalyst/requestFeePolicyScheduleRemovalApproval',
+      secret: 'test-secret',
+      payload
+    });
+  });
+
   it('returns an empty list without falling back to sample or previously loaded scenarios', async () => {
     get.mockResolvedValueOnce({
       data: { scenarios: [], total: 0, totalPages: 0 }
@@ -279,6 +336,25 @@ describe('Fee Engine scenario API', () => {
       total: 0,
       totalPages: 0
     });
+  });
+
+  it('loads the fee recipient roles from the scheme-level API', async () => {
+    get.mockResolvedValueOnce({
+      data: ['SchemeFeeCatalyst', 'PayeeFeeCatalyst', 'PayerFeeCatalyst']
+    });
+    expect(await service.getFeeRecipientRoleNameList()).toEqual([
+      'SchemeFeeCatalyst',
+      'PayeeFeeCatalyst',
+      'PayerFeeCatalyst'
+    ]);
+    expect(api.generateAccessToken).toHaveBeenCalledWith({
+      method: 'GET',
+      uri: '/secured/catalyst/getSchemeLevelSplitParticipantRoleNameList',
+      secret: 'test-secret'
+    });
+    expect(get.mock.calls.at(-1)?.[0]).toBe(
+      '/secured/catalyst/getSchemeLevelSplitParticipantRoleNameList'
+    );
   });
 
   it('preserves inactive status if returned by the API', async () => {
@@ -931,12 +1007,20 @@ describe('Fee scenario approval decision routing', () => {
   const service = jest.requireActual<typeof import('@services/fee-engine')>(
     '@services/fee-engine'
   );
-  const cases: [FeeScenarioApprovalAction, string][] = [
+  const cases: [FeeEngineApprovalAction, string][] = [
     ['CREATE_SCENARIO', '/secured/catalyst/processScenarioCreationApproval'],
     ['ENABLE_SCENARIO', '/secured/catalyst/processScenarioActivationApproval'],
     [
       'DISABLE_SCENARIO',
       '/secured/catalyst/processScenarioDeactivationApproval'
+    ],
+    [
+      'ASSIGN_FEE_POLICY',
+      '/secured/catalyst/processFeePolicyAssignmentApproval'
+    ],
+    [
+      'REMOVE_FEE_POLICY_SCHEDULE',
+      '/secured/catalyst/processFeePolicyScheduleRemovalApproval'
     ]
   ];
   for (const [requestedAction, uri] of cases)
@@ -986,7 +1070,7 @@ describe('Fee scenario approval decision routing', () => {
     post.mockClear();
     await expect(
       service.processFeeScenarioApproval({
-        requestedAction: 'UNKNOWN' as FeeScenarioApprovalAction,
+        requestedAction: 'UNKNOWN' as FeeEngineApprovalAction,
         approvalRequestId: '917182086942834688',
         action: PendingApprovalStatus.APPROVED
       })

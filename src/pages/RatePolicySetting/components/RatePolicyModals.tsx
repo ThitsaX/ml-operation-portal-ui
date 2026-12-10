@@ -3,7 +3,6 @@
 import {
   Alert,
   AlertIcon,
-  Button,
   FormControl,
   FormErrorMessage,
   FormHelperText,
@@ -102,17 +101,15 @@ export const CreateRatePolicyModal = ({
       const source = currencyList.includes(getValues('sourceCurrency'))
         ? getValues('sourceCurrency')
         : currencyList[0];
-      const target = currencyList.includes(getValues('targetCurrency')) &&
+      const target =
+        currencyList.includes(getValues('targetCurrency')) &&
         getValues('targetCurrency') !== source
-        ? getValues('targetCurrency')
-        : (currencyList.find((currency) => currency !== source) ?? '');
+          ? getValues('targetCurrency')
+          : (currencyList.find((currency) => currency !== source) ?? '');
       setValue('sourceCurrency', source, { shouldValidate: true });
       setValue('targetCurrency', target, { shouldValidate: true });
     }
-    if (
-      roundingList.length &&
-      !roundingList.includes(getValues('rounding'))
-    ) {
+    if (roundingList.length && !roundingList.includes(getValues('rounding'))) {
       setValue('rounding', roundingList[0] as ICreateRatePolicy['rounding'], {
         shouldValidate: true
       });
@@ -138,7 +135,7 @@ export const CreateRatePolicyModal = ({
         )
       ? 'ui.rp_pending_policy'
       : '';
-  const submit = handleSubmit(async (form) => {
+  const handleCreatePolicySubmit = handleSubmit(async (form) => {
     try {
       await onSubmit({ action: 'CREATE_POLICY', data: form });
     } catch (error) {
@@ -155,7 +152,7 @@ export const CreateRatePolicyModal = ({
       title={t('ui.rp_create_policy')}
       submitLabel={t('ui.rp_request_approval')}
       onClose={onClose}
-      onSubmit={submit}
+      onSubmit={handleCreatePolicySubmit}
       isSaving={isSaving || isSubmitting}
       isSubmitDisabled={
         !!duplicate || currenciesUnavailable || roundingUnavailable
@@ -165,14 +162,6 @@ export const CreateRatePolicyModal = ({
         <Alert status={currencies.isError ? 'error' : 'info'} borderRadius="md">
           <AlertIcon />
           {t(currencies.isError ? 'ui.load_failed' : 'ui.no_data_found')}
-          <Button
-            type="button"
-            variant="link"
-            ml={4}
-            isLoading={currencies.isFetching}
-            onClick={() => currencies.refetch({ cancelRefetch: false })}>
-            {t('ui.rp_retry')}
-          </Button>
         </Alert>
       )}
       {(roundingTypes.isError ||
@@ -182,14 +171,6 @@ export const CreateRatePolicyModal = ({
           borderRadius="md">
           <AlertIcon />
           {t(roundingTypes.isError ? 'ui.rp_load_failed' : 'ui.no_data_found')}
-          <Button
-            type="button"
-            variant="link"
-            ml={4}
-            isLoading={roundingTypes.isFetching}
-            onClick={() => roundingTypes.refetch({ cancelRefetch: false })}>
-            {t('ui.rp_retry')}
-          </Button>
         </Alert>
       )}
       <Text color="gray.600" fontSize="sm">
@@ -301,7 +282,7 @@ export const ScheduleRateModal = ({
   });
   const errorText = (key?: string) =>
     key ? t(key, { defaultValue: t('ui.rp_request_failed') }) : '';
-  const submit = handleSubmit(async (form) => {
+  const handleSchedulePolicySubmit = handleSubmit(async (form) => {
     const startAt = parseScheduledDateTime(form.effectiveAt, form.timezone);
     if (!startAt) {
       setError('effectiveAt', { message: 'ui.rp_future_required' });
@@ -329,7 +310,7 @@ export const ScheduleRateModal = ({
       title={t('ui.rp_schedule_updated_rate')}
       submitLabel={t('ui.rp_request_approval')}
       onClose={onClose}
-      onSubmit={submit}
+      onSubmit={handleSchedulePolicySubmit}
       isSaving={isSaving || isSubmitting}>
       <Text color="gray.600" fontSize="sm">
         {t('ui.rp_schedule_description')}

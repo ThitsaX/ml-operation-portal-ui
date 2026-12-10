@@ -142,64 +142,71 @@ const ApprovalRequestsTable = ({
                 const { key, ...props } = group.getHeaderGroupProps();
                 return (
                   <Tr key={key} {...props}>
-                    {group.headers.map((column) => (
-                      <Th
-                        key={column.id}
-                        px={3}
-                        aria-sort={
-                          column.canSort
-                            ? column.isSorted
-                              ? column.isSortedDesc
-                                ? 'descending'
-                                : 'ascending'
-                              : 'none'
-                            : undefined
-                        }>
-                        {column.canSort ? (
-                          <HStack
-                            as="button"
-                            type="button"
-                            fontFamily="inherit"
-                            fontSize="sm"
-                            fontWeight="semibold"
-                            textAlign="start"
-                            textTransform="inherit"
-                            letterSpacing="inherit"
-                            spacing={2}
-                            onClick={() =>
-                              column.toggleSortBy(
-                                column.isSorted ? !column.isSortedDesc : false
-                              )
-                            }>
-                            <Text>{column.render('Header')}</Text>
-                            <VStack spacing={0} aria-hidden="true">
-                              <Icon
-                                as={IoChevronUp}
-                                boxSize={3}
-                                color={
-                                  column.isSorted && !column.isSortedDesc
-                                    ? 'gray.700'
-                                    : 'gray.400'
-                                }
-                              />
-                              <Icon
-                                as={IoChevronDown}
-                                boxSize={3}
-                                color={
-                                  column.isSorted && column.isSortedDesc
-                                    ? 'gray.700'
-                                    : 'gray.400'
-                                }
-                              />
-                            </VStack>
-                          </HStack>
-                        ) : (
-                          <Text fontSize="sm" fontWeight="semibold">
-                            {column.render('Header')}
-                          </Text>
-                        )}
-                      </Th>
-                    ))}
+                    {group.headers.map((column) => {
+                      const sortProps = column.canSort
+                        ? column.getSortByToggleProps()
+                        : {};
+                      return (
+                        <Th
+                          key={column.id}
+                          {...sortProps}
+                          px={3}
+                          textAlign="left"
+                          aria-sort={
+                            column.canSort
+                              ? column.isSorted
+                                ? column.isSortedDesc
+                                  ? 'descending'
+                                  : 'ascending'
+                                : 'none'
+                              : undefined
+                          }>
+                          {column.canSort ? (
+                            <HStack
+                              align="center"
+                              spacing="2"
+                              flex={1}
+                              justify="space-between">
+                              <Text
+                                fontSize="sm"
+                                fontWeight="semibold"
+                                textTransform="inherit"
+                                letterSpacing="inherit">
+                                {column.render('Header')}
+                              </Text>
+                              <VStack
+                                display="inline-flex"
+                                align="center"
+                                spacing={0}
+                                aria-hidden="true">
+                                <Icon
+                                  as={IoChevronUp}
+                                  size={12}
+                                  color={
+                                    column.isSorted && !column.isSortedDesc
+                                      ? 'gray.700'
+                                      : 'gray.400'
+                                  }
+                                />
+                                <Icon
+                                  as={IoChevronDown}
+                                  size={12}
+                                  color={
+                                    column.isSorted && column.isSortedDesc
+                                      ? 'gray.700'
+                                      : 'gray.400'
+                                  }
+                                />
+                              </VStack>
+                            </HStack>
+                          ) : (
+                            <Text fontSize="sm" fontWeight="semibold">
+                              {column.render('Header')}
+                            </Text>
+                          )}
+                        </Th>
+                      );
+                    })}
                   </Tr>
                 );
               })}
@@ -242,7 +249,7 @@ const ApprovalRequestsTable = ({
                           {approval.scenario}
                         </Td>
                         {category === 'fee' && (
-                          <Td px={3} py={2}>
+                          <Td px={3} py={2} textAlign="center">
                             {approval.currency}
                           </Td>
                         )}

@@ -75,7 +75,7 @@ const FeePolicyDetailsModal = ({
               {schedule && (
                 <Text color="gray.600" fontSize="sm">
                   {formatDate(schedule.startAt)} ·{' '}
-                  {t(`ui.rp_state_${scheduleState?.toLowerCase()}`, {
+                  {t(`ui.fe_state_${scheduleState?.toLowerCase()}`, {
                     defaultValue: ''
                   })}
                 </Text>
@@ -103,16 +103,6 @@ const FeePolicyDetailsModal = ({
                     : getErrorMessage(
                         scheduledPolicyQuery.error as IApiErrorResponse
                       ) || t('ui.fe_load_failed')}
-                  <Button
-                    type="button"
-                    variant="link"
-                    ml={4}
-                    isLoading={scheduledPolicyQuery.isFetching}
-                    onClick={() =>
-                      scheduledPolicyQuery.refetch({ cancelRefetch: false })
-                    }>
-                    {t('ui.rp_retry')}
-                  </Button>
                 </Alert>
               )}
               {displayedPolicy && (

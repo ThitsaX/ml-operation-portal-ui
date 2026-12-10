@@ -60,28 +60,28 @@ const FeePolicySummary = ({
   const isCalculationLoading =
     calculateMutation.isLoading || calculatePolicyMutation.isLoading;
   const [amount, setAmount] = useState('');
-  const [result, setResult] = useState<
+  const [calculationResult, setCalculationResult] = useState<
     ReturnType<typeof calculateFee> | IFeeCalculationResult | null
   >(null);
-  const [error, setError] = useState('');
-  const recipientLabel = (recipient: string) => {
+  const [calculationError, setCalculationError] = useState('');
+  const getRecipientLabel = (recipient: string) => {
     if (recipient === 'Hub') return t('ui.fe_hub');
     if (recipient === 'Payee FSP') return t('ui.fe_payee');
     if (recipient === 'Payer FSP') return t('ui.fe_payer');
     return recipient;
   };
-  const handleCalculate = async () => {
+  const handleCalculation = async () => {
     const normalizedAmount = amount.trim();
     if (
       !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalizedAmount) ||
       new Decimal(normalizedAmount || 0).decimalPlaces() > scenario.precision
     ) {
-      setResult(null);
-      setError('ui.fe_invalid_amount');
+      setCalculationResult(null);
+      setCalculationError('ui.fe_invalid_amount');
       return;
     }
-    setResult(null);
-    setError('');
+    setCalculationResult(null);
+    setCalculationError('');
     try {
       if (useApiCalculation) {
         const response = await calculateMutation.mutateAsync({
@@ -89,31 +89,40 @@ const FeePolicySummary = ({
           currency: scenario.currency,
           scenario: scenario.name
         });
-        setResult(response);
+        setCalculationResult(response);
       } else if (usePolicyApiCalculation) {
         if (!policy.id) throw new Error('ui.fe_policy_rules_unavailable');
         const response = await calculatePolicyMutation.mutateAsync({
           amount: normalizedAmount,
           feePolicyId: policy.id
         });
-        setResult(response);
+        setCalculationResult(response);
       } else {
-        setResult(calculateFee(policy, normalizedAmount, scenario.precision));
+        setCalculationResult(
+          calculateFee(policy, normalizedAmount, scenario.precision)
+        );
       }
     } catch (failure) {
-      setError(
+      setCalculationError(
         failure instanceof Error
           ? failure.message
           : getErrorMessage(failure as IApiErrorResponse)
       );
     }
   };
-  const isApiResult = (value: typeof result): value is IFeeCalculationResult =>
+  const isApiCalculationResult = (
+    value: typeof calculationResult
+  ): value is IFeeCalculationResult =>
     (useApiCalculation || usePolicyApiCalculation) &&
     value !== null &&
     'totalFeeAmount' in value;
-  const apiResult = isApiResult(result) ? result : null;
-  const localResult = result && !isApiResult(result) ? result : null;
+  const apiCalculationResult = isApiCalculationResult(calculationResult)
+    ? calculationResult
+    : null;
+  const localCalculationResult =
+    calculationResult && !isApiCalculationResult(calculationResult)
+      ? calculationResult
+      : null;
   return (
     <Stack spacing={4}>
       {!testOnly && (
@@ -130,7 +139,7 @@ const FeePolicySummary = ({
                     t('ui.fe_tier'),
                     t('ui.fe_transfer_range'),
                     t('ui.fe_total_fee'),
-                    ...FEE_RECIPIENTS.map(recipientLabel)
+                    ...FEE_RECIPIENTS.map(getRecipientLabel)
                   ].map((label) => (
                     <Th key={label}>{label}</Th>
                   ))}
@@ -138,7 +147,7 @@ const FeePolicySummary = ({
               </Thead>
               <Tbody>
                 {policy.tiers.map((tier, index) => (
-                  <Tr key={index}>
+                  <Tr key={`${tier.min}-${index}`}>
                     <Td>{index + 1}</Td>
                     <Td>
                       {new Decimal(tier.min || 0).toFixed(scenario.precision)}{' '}
@@ -208,7 +217,7 @@ const FeePolicySummary = ({
             <FormControl
               maxW={testOnly ? 'full' : '300px'}
               isRequired
-              isInvalid={error === 'ui.fe_invalid_amount'}>
+              isInvalid={calculationError === 'ui.fe_invalid_amount'}>
               <FormLabel htmlFor="fee-test-amount">
                 {t('ui.fe_transfer_amount')} ({scenario.currency})
               </FormLabel>
@@ -218,8 +227,8 @@ const FeePolicySummary = ({
                 value={amount}
                 onChange={(event) => {
                   setAmount(event.target.value);
-                  setResult(null);
-                  setError('');
+                  setCalculationResult(null);
+                  setCalculationError('');
                 }}
                 isDisabled={isCalculationLoading}
               />
@@ -227,29 +236,31 @@ const FeePolicySummary = ({
             </FormControl>
             <Button
               colorScheme="blue"
-              onClick={handleCalculate}
+              onClick={handleCalculation}
               isLoading={isCalculationLoading}>
               {t('ui.fe_calculate')}
             </Button>
           </HStack>
-          {error && error !== 'ui.fe_invalid_amount' && (
+          {calculationError && calculationError !== 'ui.fe_invalid_amount' && (
             <Alert status="error" mt={4} borderRadius="md">
               <AlertIcon />
-              {t(error, { defaultValue: error })}
+              {t(calculationError, { defaultValue: calculationError })}
             </Alert>
           )}
-          {result && (
+          {calculationResult && (
             <Box mt={4} p={4} bg="blue.50" borderRadius="md" role="status">
               <Text fontWeight="bold" mb={2}>
                 {t('ui.fe_total_fee')}:{' '}
-                {apiResult ? apiResult.totalFeeAmount : localResult?.total}{' '}
-                {apiResult
-                  ? (apiResult.feeCurrency ?? scenario.currency)
+                {apiCalculationResult
+                  ? apiCalculationResult.totalFeeAmount
+                  : localCalculationResult?.total}{' '}
+                {apiCalculationResult
+                  ? (apiCalculationResult.feeCurrency ?? scenario.currency)
                   : scenario.currency}
               </Text>
-              {apiResult ? (
+              {apiCalculationResult ? (
                 <SimpleGrid columns={{ base: 1, md: 3 }} gap={3}>
-                  {Object.entries(apiResult.feeSplits ?? {}).map(
+                  {Object.entries(apiCalculationResult.feeSplits ?? {}).map(
                     ([recipient, split]) => {
                       const splitAmount =
                         typeof split === 'object' && split !== null
@@ -269,9 +280,10 @@ const FeePolicySummary = ({
                               : recipient;
                       return (
                         <Text key={recipient} fontSize="sm">
-                          {recipientLabel(normalizedRecipient)}: {splitAmount}{' '}
+                          {getRecipientLabel(normalizedRecipient)}:{' '}
+                          {splitAmount}{' '}
                           {currency ??
-                            apiResult.feeCurrency ??
+                            apiCalculationResult.feeCurrency ??
                             scenario.currency}
                         </Text>
                       );
@@ -280,9 +292,9 @@ const FeePolicySummary = ({
                 </SimpleGrid>
               ) : (
                 <SimpleGrid columns={{ base: 1, md: 3 }} gap={3}>
-                  {localResult?.splits.map((split) => (
+                  {localCalculationResult?.splits.map((split) => (
                     <Text key={split.recipient} fontSize="sm">
-                      {recipientLabel(split.recipient)}: {split.value}{' '}
+                      {getRecipientLabel(split.recipient)}: {split.value}{' '}
                       {scenario.currency}
                     </Text>
                   ))}

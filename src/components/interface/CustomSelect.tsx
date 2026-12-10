@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
-import React, { useRef, useEffect, useState } from "react";
-import Select, {
-  SingleValue,
-  MultiValue,
-  MenuPlacement,
-  components,
-} from "react-select";
+import React, { useRef, useEffect, useState } from 'react';
+import Select, { SingleValue, MultiValue, MenuPlacement } from 'react-select';
+import { type InputActionMeta } from 'react-select';
 import { useTranslation } from 'react-i18next';
 
 export type OptionType = {
@@ -23,6 +19,9 @@ interface BaseProps {
   isClearable?: boolean;
   isDisabled?: boolean;
   isLoading?: boolean;
+  isOptionDisabled?: (option: OptionType) => boolean;
+  inputValue?: string;
+  onInputChange?: (inputValue: string, actionMeta: InputActionMeta) => string;
   menuPlacement?: MenuPlacement; // 'auto' | 'top' | 'bottom'
   menuPortalTarget?: boolean;
   size?: 'sm' | 'md' | 'lg'; // Add size prop without default
@@ -49,7 +48,6 @@ const CustomSelect: React.FC<UnifiedSelectProps> = (props) => {
   const {
     options,
     value,
-    onChange,
     placeholder,
     maxMenuHeight = 200,
     isMulti = false,
@@ -58,10 +56,13 @@ const CustomSelect: React.FC<UnifiedSelectProps> = (props) => {
     isClearable = false,
     isDisabled = false,
     isLoading = false,
+    isOptionDisabled,
+    inputValue,
+    onInputChange,
     menuPlacement = 'auto',
     menuPortalTarget = false,
     size, // No default value
-    scrollWheel = false, // default false
+    scrollWheel = false // default false
   } = props;
 
   const finalOptions = includeAllOption
@@ -82,165 +83,171 @@ const CustomSelect: React.FC<UnifiedSelectProps> = (props) => {
   const getSizeStyles = (): Record<string, any> => {
     if (!size) return {};
     const sizeStyles: Record<string, any> = {
-        sm: {
-          control: {minHeight: '22px',fontSize: '12px',},
-          valueContainer: {height: '22px',padding: '0 6px',},
-          placeholder: {fontSize: '12px',},
-          dropdownIndicator: {padding: '4px',},
-          option: {fontSize: '12px',padding: '4px 8px',minHeight: '24px',},
-          menuList: {fontSize: '12px',},
-        },
+      sm: {
+        control: { minHeight: '22px', fontSize: '12px' },
+        valueContainer: { height: '22px', padding: '0 6px' },
+        placeholder: { fontSize: '12px' },
+        dropdownIndicator: { padding: '4px' },
+        option: { fontSize: '12px', padding: '4px 8px', minHeight: '24px' },
+        menuList: { fontSize: '12px' }
+      },
       md: {
-        control: {minHeight: '38px',fontSize: '14px',},
-        valueContainer: {height: '36px',padding: '0 12px',},
-        placeholder: {fontSize: '14px',},
-        dropdownIndicator: {padding: '8px',},
-        option: {fontSize: '14px',padding: '8px 12px',minHeight: '36px',},
-        menuList: {fontSize: '14px',},
+        control: { minHeight: '38px', fontSize: '14px' },
+        valueContainer: { height: '36px', padding: '0 12px' },
+        placeholder: { fontSize: '14px' },
+        dropdownIndicator: { padding: '8px' },
+        option: { fontSize: '14px', padding: '8px 12px', minHeight: '36px' },
+        menuList: { fontSize: '14px' }
       },
       lg: {
-        control: {minHeight: '48px',fontSize: '16px',},
-        valueContainer: {height: '46px',padding: '0 12px',},
-        placeholder: {fontSize: '16px',},
-        dropdownIndicator: {padding: '10px',},
-        option: {fontSize: '16px',padding: '10px 12px',minHeight: '44px',},
-        menuList: {fontSize: '16px'},
-      },
+        control: { minHeight: '48px', fontSize: '16px' },
+        valueContainer: { height: '46px', padding: '0 12px' },
+        placeholder: { fontSize: '16px' },
+        dropdownIndicator: { padding: '10px' },
+        option: { fontSize: '16px', padding: '10px 12px', minHeight: '44px' },
+        menuList: { fontSize: '16px' }
+      }
     };
     return sizeStyles[size] || {};
   };
 
   const sizeStyles = getSizeStyles();
 
-const WheelMenuList = (menuProps: any) => {
-  const ref = useRef<HTMLDivElement>(null);
-  const [currentIndex, setCurrentIndex] = useState(() => {
-    const val = value as OptionType | null;
-    const initialIndex = finalOptions.findIndex((opt) => opt.value === val?.value);
-    return initialIndex >= 0 ? initialIndex : 0;
-  });
+  const WheelMenuList = (menuProps: any) => {
+    const ref = useRef<HTMLDivElement>(null);
+    const [currentIndex, setCurrentIndex] = useState(() => {
+      const val = value as OptionType | null;
+      const initialIndex = finalOptions.findIndex(
+        (opt) => opt.value === val?.value
+      );
+      return initialIndex >= 0 ? initialIndex : 0;
+    });
 
-  const itemHeight = 25;
+    const itemHeight = 25;
 
-  useEffect(() => {
-    if (ref.current) {
-      const centerOffset = (maxMenuHeight - itemHeight) / 2;
-      ref.current.scrollTop = currentIndex * itemHeight - centerOffset;
-    }
-  }, [currentIndex]);
+    useEffect(() => {
+      if (ref.current) {
+        const centerOffset = (maxMenuHeight - itemHeight) / 2;
+        ref.current.scrollTop = currentIndex * itemHeight - centerOffset;
+      }
+    }, [currentIndex]);
 
-  const handleScroll = (direction: 'up' | 'down') => {
-    const newIndex =
-      direction === 'down'
-        ? Math.min(currentIndex + 1, finalOptions.length - 1)
-        : Math.max(currentIndex - 1, 0);
+    const handleScroll = (direction: 'up' | 'down') => {
+      const newIndex =
+        direction === 'down'
+          ? Math.min(currentIndex + 1, finalOptions.length - 1)
+          : Math.max(currentIndex - 1, 0);
 
-    setCurrentIndex(newIndex);
-    handleChange(finalOptions[newIndex]);
-  };
+      setCurrentIndex(newIndex);
+      handleChange(finalOptions[newIndex]);
+    };
 
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    if (e.deltaY > 0 || e.deltaX > 0) {
-      handleScroll('down');
-    } else if (e.deltaY < 0 || e.deltaX < 0) {
-      handleScroll('up');
-    }
-  };
+    const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      if (e.deltaY > 0 || e.deltaX > 0) {
+        handleScroll('down');
+      } else if (e.deltaY < 0 || e.deltaX < 0) {
+        handleScroll('up');
+      }
+    };
 
-  return (
-    <div
-      ref={ref}
-      onWheel={handleWheel}
-      tabIndex={0}
-      style={{
-        maxHeight: maxMenuHeight,
-        height: maxMenuHeight,
-        overflowY: 'auto',
-        position: 'relative',
-        textAlign: 'center',
-        userSelect: 'none',
-      }}
-    >
-      <div>
-        {finalOptions.map((opt, i) => (
-          <div
-            key={opt.value}
-            style={{
-              height: `${itemHeight}px`,
-              display: 'flex',
-              justifyContent: 'center',
-              color: i === currentIndex ? 'white' : '#333',
-              backgroundColor: i === currentIndex ? '#0096FF' : 'transparent',
-              fontSize: '12px',
-            }}
-            onClick={() => {
-              setCurrentIndex(i);
-              handleChange(opt);
-            }}
-          >
-            {opt.label}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-};
-
-  return (
-    <Select
-      isMulti={isMulti}
-      options={finalOptions}
-      value={value}
-      onChange={handleChange}
-      placeholder={placeholder || t('ui.select')}
-      isClearable={isClearable}
-      isDisabled={isDisabled}
-      isLoading={isLoading}
-      menuPlacement={menuPlacement}
-      menuPortalTarget={menuPortalTarget ? document.body : undefined}
-      closeMenuOnScroll={false}
-      menuShouldBlockScroll={true}
-      components={scrollWheel ? { MenuList: WheelMenuList } : undefined}
-      styles={{
-        menuPortal: base => ({ ...base, zIndex: 9999 }),
-        menuList: base => ({
-          ...base,
+    return (
+      <div
+        ref={ref}
+        onWheel={handleWheel}
+        tabIndex={0}
+        style={{
           maxHeight: maxMenuHeight,
+          height: maxMenuHeight,
           overflowY: 'auto',
-          ...sizeStyles.menuList,
-        }),
-        placeholder: (base) => ({
-          ...base,
-          fontWeight: 400,
-          pointerEvents: 'none',
-          lineHeight: '1',
-          ...sizeStyles.placeholder,
-        }),
-        valueContainer: (base) => ({
-          ...base,
-          ...sizeStyles.valueContainer,
-        }),
-        container: base => ({
-          ...base,
-          overflow: 'visible',
-          width,
-        }),
-        control: (base) => ({
-          ...base,
-          ...sizeStyles.control,
-        }),
-        dropdownIndicator: (base) => ({
-          ...base,
-          ...sizeStyles.dropdownIndicator,
-        }),
-        option: (base) => ({
-          ...base,
-          ...sizeStyles.option,
-        }),
-      }}
-    />
-  );
+          position: 'relative',
+          textAlign: 'center',
+          userSelect: 'none'
+        }}>
+        <div>
+          {finalOptions.map((opt, i) => (
+            <div
+              key={opt.value}
+              style={{
+                height: `${itemHeight}px`,
+                display: 'flex',
+                justifyContent: 'center',
+                color: i === currentIndex ? 'white' : '#333',
+                backgroundColor: i === currentIndex ? '#0096FF' : 'transparent',
+                fontSize: '12px'
+              }}
+              onClick={() => {
+                setCurrentIndex(i);
+                handleChange(opt);
+              }}>
+              {opt.label}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
+  const selectProps = {
+    isMulti,
+    options: finalOptions,
+    value,
+    onChange: handleChange,
+    placeholder: placeholder || t('ui.select'),
+    isClearable,
+    isDisabled,
+    isLoading,
+    isOptionDisabled,
+    inputValue,
+    onInputChange,
+    menuPlacement,
+    menuPortalTarget: menuPortalTarget ? document.body : undefined,
+    closeMenuOnScroll: false,
+    menuShouldBlockScroll: true,
+    components: scrollWheel ? { MenuList: WheelMenuList } : undefined,
+    styles: {
+      menuPortal: (base: any) => ({ ...base, zIndex: 9999 }),
+      menuList: (base: any) => ({
+        ...base,
+        maxHeight: maxMenuHeight,
+        overflowY: 'auto',
+        ...sizeStyles.menuList
+      }),
+      placeholder: (base: any) => ({
+        ...base,
+        fontWeight: 400,
+        pointerEvents: 'none',
+        lineHeight: '1',
+        ...sizeStyles.placeholder
+      }),
+      valueContainer: (base: any) => ({
+        ...base,
+        ...sizeStyles.valueContainer
+      }),
+      container: (base: any) => ({
+        ...base,
+        overflow: 'visible',
+        width
+      }),
+      control: (base: any) => ({
+        ...base,
+        ...sizeStyles.control
+      }),
+      dropdownIndicator: (base: any) => ({
+        ...base,
+        ...sizeStyles.dropdownIndicator
+      }),
+      option: (base: any, state: any) => ({
+        ...base,
+        ...sizeStyles.option,
+        color: state.isDisabled ? '#4A5568' : base.color,
+        opacity: state.isDisabled ? 1 : base.opacity,
+        cursor: state.isDisabled ? 'not-allowed' : 'default'
+      })
+    }
+  };
+
+  return <Select {...selectProps} />;
 };
 
 export default CustomSelect;

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import {
-  Alert,
-  AlertIcon,
   Center,
   Spinner,
   Badge,
@@ -12,17 +10,21 @@ import {
   FormControl,
   FormLabel,
   Heading,
+  HStack,
+  IconButton,
   Input,
   SimpleGrid,
   Stack,
   Td,
   Text,
-  Tr
+  Tr,
+  Tooltip,
+  useToast
 } from '@chakra-ui/react';
 import { type SortingRule } from 'react-table';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FiArrowLeft } from 'react-icons/fi';
+import { FiArrowLeft, FiRefreshCw } from 'react-icons/fi';
 import CustomSelect from '@components/interface/CustomSelect';
 import SettingsTable from '@components/interface/Settings/SettingsTable';
 import {
@@ -36,12 +38,16 @@ import {
   type IFeeScenario,
   type IFeeSchedule
 } from '@typescript/services/fee-engine';
+import { getErrorMessage } from '@helpers/errors';
+import { type IApiErrorResponse } from '@typescript/services';
 import FeePolicySummary from './FeePolicySummary';
 
 interface FeeScenarioDetailsProps {
   data: IFeeEngineData;
   scenario: IFeeScenario;
   formatDate: (value: string) => string;
+  formatLastUpdated: (value: string) => string;
+  timezoneLabel: string;
   onBack: () => void;
   onAssign: () => void;
   canRequestApproval: boolean;
@@ -55,6 +61,8 @@ const FeeScenarioDetails = ({
   data,
   scenario,
   formatDate,
+  formatLastUpdated,
+  timezoneLabel,
   onBack,
   onAssign,
   canRequestApproval,
@@ -64,11 +72,15 @@ const FeeScenarioDetails = ({
   onRemove
 }: FeeScenarioDetailsProps) => {
   const { t } = useTranslation();
-  const [query, setQuery] = useState('');
-  const [status, setStatus] = useState('Current + Future');
-  const [sort, setSort] = useState<SortingRule<IFeePolicySchedule>[]>([
-    { id: 'effectiveAt', desc: false }
-  ]);
+  const toast = useToast();
+  const [scheduleSearch, setScheduleSearch] = useState('');
+  const [scheduleStatus, setScheduleStatus] = useState('Current + Future');
+  const [scheduleSort, setScheduleSort] = useState<
+    SortingRule<IFeePolicySchedule>[]
+  >([{ id: 'effectiveAt', desc: false }]);
+  const [refreshedAt, setRefreshedAt] = useState(() =>
+    new Date().toISOString()
+  );
   const scheduleQuery = useGetFeePolicyScheduleList(scenario.id);
   const currentPolicyQuery = useGetCurrentFeePolicy(scenario.id);
   const isCurrentPolicyError =
@@ -78,24 +90,50 @@ const FeeScenarioDetails = ({
   const currentPolicy = isCurrentPolicyError
     ? undefined
     : currentPolicyQuery.data;
-  const label = (state: string) =>
-    state === 'All'
+  const refreshDetails = async () => {
+    await Promise.all([currentPolicyQuery.refetch(), scheduleQuery.refetch()]);
+    setRefreshedAt(new Date().toISOString());
+    toast({
+      title: t('ui.data_refreshed'),
+      position: 'top',
+      status: 'success',
+      duration: 3000,
+      isClosable: true
+    });
+  };
+  useEffect(() => {
+    if (!scheduleQuery.isError) return;
+    toast({
+      title: t('ui.error'),
+      position: 'top',
+      description:
+        getErrorMessage(scheduleQuery.error as IApiErrorResponse) ||
+        t('ui.something_went_wrong'),
+      status: 'error',
+      duration: 3000,
+      isClosable: true
+    });
+  }, [scheduleQuery.error, scheduleQuery.isError, t, toast]);
+  const getScheduleStatusLabel = (scheduleState: string) =>
+    scheduleState === 'All'
       ? t('ui.all')
-      : state === 'Current + Future'
-        ? t('ui.rp_current_future')
-        : t(`ui.rp_state_${state.toLowerCase()}`, { defaultValue: state });
-  const schedules = (scheduleQuery.data?.policySchedules ?? []).filter(
-    (item) => {
-      const state = item.status;
+      : scheduleState === 'Current + Future'
+        ? t('ui.fe_current_future')
+        : t(`ui.fe_state_${scheduleState.toLowerCase()}`, {
+            defaultValue: scheduleState
+          });
+  const filteredSchedules = (scheduleQuery.data?.policySchedules ?? []).filter(
+    (schedule) => {
+      const scheduleState = schedule.status;
       return (
-        item.scenarioId === scenario.id &&
-        (status === 'All' ||
-          (status === 'Current + Future'
-            ? ['Current', 'Future'].includes(state)
-            : status === state)) &&
-        `${item.policyName} ${item.policyId}`
+        schedule.scenarioId === scenario.id &&
+        (scheduleStatus === 'All' ||
+          (scheduleStatus === 'Current + Future'
+            ? ['Current', 'Future'].includes(scheduleState)
+            : scheduleStatus === scheduleState)) &&
+        `${schedule.policyName} ${schedule.policyId}`
           .toLowerCase()
-          .includes(query.trim().toLowerCase())
+          .includes(scheduleSearch.trim().toLowerCase())
       );
     }
   );
@@ -110,8 +148,8 @@ const FeeScenarioDetails = ({
           <Button colorScheme="blue" onClick={onStatus}>
             {t(
               scenario.enabled
-                ? 'ui.rp_request_disable'
-                : 'ui.rp_request_enable'
+                ? 'ui.fe_request_disable'
+                : 'ui.fe_request_enable'
             )}
           </Button>
         )}
@@ -123,7 +161,7 @@ const FeeScenarioDetails = ({
           </Heading>
           <Text fontSize="sm" color="gray.600" mt={2}>
             {scenario.id} ·{' '}
-            {t(scenario.enabled ? 'ui.rp_enabled' : 'ui.rp_disabled')}
+            {t(scenario.enabled ? 'ui.fe_enabled' : 'ui.fe_disabled')}
           </Text>
         </Box>
         {canRequestApproval && (
@@ -133,8 +171,23 @@ const FeeScenarioDetails = ({
         )}
       </Flex>
       <Box borderWidth="1px" borderRadius="lg" p={5}>
+        <HStack align="center" mb={4}>
+          <Tooltip label={t('ui.refresh_data')} bg="white" color="black">
+            <IconButton
+              colorScheme="muted"
+              variant="ghost"
+              aria-label={t('ui.refresh_data')}
+              icon={<FiRefreshCw />}
+              onClick={() => void refreshDetails()}
+            />
+          </Tooltip>
+          <Text fontSize="sm" color="muted.700" role="status">
+            {t('ui.last_updated_at')}{' '}
+            {`${formatLastUpdated(refreshedAt)} ${timezoneLabel}`}
+          </Text>
+        </HStack>
         <Flex justify="space-between" align="center" mb={4} gap={3}>
-          <Heading fontSize="lg">{t('ui.rp_current_policy')}</Heading>
+          <Heading fontSize="lg">{t('ui.fe_current_policy')}</Heading>
           <Button
             variant="outline"
             size="sm"
@@ -166,19 +219,19 @@ const FeeScenarioDetails = ({
       <Box borderWidth="1px" borderRadius="lg" p={5}>
         <Stack spacing={4}>
           <Heading fontSize="lg">{t('ui.fe_policy_schedules')}</Heading>
-          <SimpleGrid columns={{ base: 1, md: 4 }} gap={4}>
+          <SimpleGrid columns={{ base: 1, md: 3 }} gap={4}>
             <FormControl>
               <FormLabel htmlFor="fee-schedule-search">
                 {t('ui.fe_search_policy')}
               </FormLabel>
               <Input
                 id="fee-schedule-search"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                value={scheduleSearch}
+                onChange={(event) => setScheduleSearch(event.target.value)}
               />
             </FormControl>
             <FormControl>
-              <FormLabel>{t('ui.rp_status')}</FormLabel>
+              <FormLabel>{t('ui.fe_status')}</FormLabel>
               <CustomSelect
                 options={[
                   'Current + Future',
@@ -187,32 +240,38 @@ const FeeScenarioDetails = ({
                   'Current',
                   'Future',
                   'Removed'
-                ].map((value) => ({ value, label: label(value) }))}
-                value={{ value: status, label: label(status) }}
-                onChange={(option) => setStatus(option?.value ?? 'All')}
+                ].map((value) => ({
+                  value,
+                  label: getScheduleStatusLabel(value)
+                }))}
+                value={{
+                  value: scheduleStatus,
+                  label: getScheduleStatusLabel(scheduleStatus)
+                }}
+                onChange={(option) => setScheduleStatus(option?.value ?? 'All')}
               />
             </FormControl>
             <FormControl>
-              <FormLabel>{t('ui.rp_effective_order')}</FormLabel>
+              <FormLabel>{t('ui.fe_effective_order')}</FormLabel>
               <CustomSelect
                 options={[
-                  { value: 'oldest', label: t('ui.rp_oldest_first') },
-                  { value: 'newest', label: t('ui.rp_newest_first') }
+                  { value: 'oldest', label: t('ui.fe_oldest_first') },
+                  { value: 'newest', label: t('ui.fe_newest_first') }
                 ]}
                 value={
-                  sort[0]?.id === 'effectiveAt'
+                  scheduleSort[0]?.id === 'effectiveAt'
                     ? {
-                        value: sort[0].desc ? 'newest' : 'oldest',
+                        value: scheduleSort[0].desc ? 'newest' : 'oldest',
                         label: t(
-                          sort[0].desc
-                            ? 'ui.rp_newest_first'
-                            : 'ui.rp_oldest_first'
+                          scheduleSort[0].desc
+                            ? 'ui.fe_newest_first'
+                            : 'ui.fe_oldest_first'
                         )
                       }
                     : null
                 }
                 onChange={(option) =>
-                  setSort([
+                  setScheduleSort([
                     { id: 'effectiveAt', desc: option?.value === 'newest' }
                   ])
                 }
@@ -223,25 +282,11 @@ const FeeScenarioDetails = ({
             <Center py={10}>
               <Spinner color="primary" />
             </Center>
-          ) : scheduleQuery.isError ? (
-            <Alert status="error" borderRadius="md">
-              <AlertIcon />
-              {t('ui.load_failed')}
-              <Button
-                type="button"
-                variant="link"
-                size="sm"
-                ml={4}
-                isLoading={scheduleQuery.isFetching}
-                onClick={() => scheduleQuery.refetch({ cancelRefetch: false })}>
-                {t('ui.rp_retry')}
-              </Button>
-            </Alert>
           ) : (
             <SettingsTable<IFeePolicySchedule>
-              resetPageKey={`${query}-${status}`}
-              sortBy={sort}
-              onSortChange={setSort}
+              resetPageKey={`${scheduleSearch}-${scheduleStatus}`}
+              sortBy={scheduleSort}
+              onSortChange={setScheduleSort}
               columns={[
                 {
                   Header: t('ui.fe_policy'),
@@ -249,25 +294,26 @@ const FeeScenarioDetails = ({
                   accessor: (item: IFeePolicySchedule) => item.policyName
                 },
                 {
-                  Header: t('ui.rp_effective_at'),
+                  Header: t('ui.fe_effective_at'),
                   id: 'effectiveAt',
                   accessor: (item: IFeePolicySchedule) =>
                     Date.parse(item.startAt),
                   sortType: 'basic'
                 },
                 {
-                  Header: t('ui.rp_status'),
+                  Header: t('ui.fe_status'),
                   id: 'status',
-                  accessor: (item: IFeePolicySchedule) => label(item.status)
+                  accessor: (item: IFeePolicySchedule) =>
+                    getScheduleStatusLabel(item.status)
                 },
-                { Header: t('ui.rp_action'), id: 'action', disableSortBy: true }
+                { Header: t('ui.fe_action'), id: 'action', disableSortBy: true }
               ]}
               fixedPageSize={10}
-              rows={schedules}
+              rows={filteredSchedules}
               emptyText={t('ui.fe_no_schedules')}
               renderRow={(item) => {
-                const state = item.status;
-                const pending = data.requests.some(
+                const scheduleState = item.status;
+                const removalPending = data.requests.some(
                   (request) =>
                     request.change.action === 'REMOVE_SCHEDULE' &&
                     request.change.data.scheduleId === item.id
@@ -288,27 +334,27 @@ const FeeScenarioDetails = ({
                     <Td>
                       <Badge
                         colorScheme={
-                          state === 'Current'
+                          scheduleState === 'Current'
                             ? 'green'
-                            : state === 'Future'
+                            : scheduleState === 'Future'
                               ? 'purple'
                               : 'gray'
                         }
                         borderRadius="full"
                         px={2}
                         py={1}>
-                        {label(state)}
+                        {getScheduleStatusLabel(scheduleState)}
                       </Badge>
                     </Td>
                     <Td>
-                      {state === 'Future' && canRequestApproval ? (
+                      {scheduleState === 'Future' && canRequestApproval ? (
                         <Button
-                          variant="outline"
+                          colorScheme="blue"
                           size="sm"
-                          isDisabled={pending}
+                          isDisabled={removalPending}
                           onClick={() => onRemove(item)}>
                           {t(
-                            pending
+                            removalPending
                               ? 'ui.fe_removal_pending'
                               : 'ui.fe_request_removal'
                           )}

@@ -39,9 +39,9 @@ export const useGetRoundingTypeList = (
   });
 
 export const useGetRatePolicyData = (
-  options?: UseQueryOptions<IRatePolicyData, Error>
+  options?: UseQueryOptions<IRatePolicyData, IApiErrorResponse>
 ) =>
-  useQuery<IRatePolicyData, Error>({
+  useQuery<IRatePolicyData, IApiErrorResponse>({
     queryKey: ['getRatePolicyData'],
     queryFn: getRatePolicyData,
     ...options

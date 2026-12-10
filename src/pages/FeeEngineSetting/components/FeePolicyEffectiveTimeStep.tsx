@@ -16,42 +16,44 @@ import { type IFeePolicyDraft } from '@typescript/services/fee-engine';
 interface FeePolicyEffectiveTimeStepProps {
   draft: IFeePolicyDraft;
   isBusy: boolean;
-  error: string;
+  validationError: string;
   t: TFunction;
-  onUpdate: (changes: Partial<IFeePolicyDraft>) => void;
+  onDraftChange: (changes: Partial<IFeePolicyDraft>) => void;
 }
 
 const FeePolicyEffectiveTimeStep = ({
   draft,
   isBusy,
-  error,
+  validationError,
   t,
-  onUpdate
+  onDraftChange
 }: FeePolicyEffectiveTimeStepProps) => (
   <>
     <Heading fontSize="lg">{t('ui.fe_when_effective')}</Heading>
     <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
       <FormControl
         isRequired
-        isInvalid={error === 'ui.rp_future_required'}>
-        <FormLabel>{t('ui.rp_effective_at')}</FormLabel>
+        isInvalid={validationError === 'ui.fe_future_required'}>
+        <FormLabel>{t('ui.fe_effective_at')}</FormLabel>
         <CustomDateTimePicker
           disabled={isBusy}
           value={draft.effectiveAt}
-          onChange={(event) => onUpdate({ effectiveAt: event.target.value })}
+          onChange={(event) =>
+            onDraftChange({ effectiveAt: event.target.value })
+          }
         />
-        <FormErrorMessage>{t('ui.rp_future_required')}</FormErrorMessage>
+        <FormErrorMessage>{t('ui.fe_future_required')}</FormErrorMessage>
       </FormControl>
       <FormControl
         isRequired
-        isInvalid={error === 'ui.rp_timezone_required'}>
-        <FormLabel>{t('ui.rp_scheduling_timezone')}</FormLabel>
+        isInvalid={validationError === 'ui.fe_timezone_required'}>
+        <FormLabel>{t('ui.fe_scheduling_timezone')}</FormLabel>
         <TimezoneSelect
           isDisabled={isBusy}
           value={draft.timezone}
-          onChange={(option) => onUpdate({ timezone: option.value })}
+          onChange={(option) => onDraftChange({ timezone: option.value })}
         />
-        <FormErrorMessage>{t('ui.rp_timezone_required')}</FormErrorMessage>
+        <FormErrorMessage>{t('ui.fe_timezone_required')}</FormErrorMessage>
       </FormControl>
     </SimpleGrid>
     <Text fontSize="sm" color="gray.600">

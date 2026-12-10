@@ -10,6 +10,7 @@ import {
   getFeePolicyScheduleList,
   calculateScenarioFee,
   calculateFeeWithPolicy,
+  getFeeRecipientRoleNameList,
   requestFeeEngineChange,
   requestScenarioActivationApproval,
   requestScenarioDeactivationApproval
@@ -55,6 +56,15 @@ export const useGetFeeEngineData = (
   useQuery<IFeeEngineData, IApiErrorResponse>({
     queryKey: ['getFeeEngineData'],
     queryFn: getFeeEngineData,
+    ...options
+  });
+
+export const useGetFeeRecipientRoleNameList = (
+  options?: UseQueryOptions<string[], IApiErrorResponse>
+) =>
+  useQuery<string[], IApiErrorResponse>({
+    queryKey: ['getSchemeLevelSplitParticipantRoleNameList'],
+    queryFn: getFeeRecipientRoleNameList,
     ...options
   });
 

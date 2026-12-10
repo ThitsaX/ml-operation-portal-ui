@@ -202,7 +202,10 @@ export interface ICurrentFeePolicyResponse {
             | 'PAYER'
             | 'PAYEE'
             | 'PAYER_FSP'
-            | 'PAYEE_FSP';
+            | 'PAYEE_FSP'
+            | 'PayerFeeCatalyst'
+            | 'PayeeFeeCatalyst'
+            | 'SchemeFeeCatalyst';
           type: FeeType;
           value: number;
           isRemainderRecipient: boolean;
@@ -239,6 +242,7 @@ export type FeeScenarioApprovalAction =
 export type FeeEngineApprovalAction =
   | FeeScenarioApprovalAction
   | 'CREATE_FEE_POLICY'
+  | 'ASSIGN_FEE_POLICY'
   | 'REMOVE_FEE_POLICY_SCHEDULE';
 
 export type FeeApprovalDecision =
@@ -278,6 +282,23 @@ export interface IRequestFeePolicyCreationApproval {
     }[];
   };
   effectiveAt: string;
+}
+
+export interface IRequestFeePolicyAssignmentApproval {
+  scenarioId: string;
+  scenarioName: string;
+  currency: string;
+  feePolicyId: string;
+  feePolicyName: string;
+  effectiveAt: string;
+}
+
+export interface IRequestFeePolicyScheduleRemovalApproval {
+  scenarioId: string;
+  scenarioName: string;
+  currency: string;
+  feePolicyName: string;
+  policyScheduleId: string;
 }
 
 export interface IFeePolicyListItem {

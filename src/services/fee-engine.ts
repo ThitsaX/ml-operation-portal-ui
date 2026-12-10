@@ -38,7 +38,9 @@ import {
   type ICalculateFeeRequest,
   type ICalculateFeeWithPolicyRequest,
   type ICalculateFeeResponse,
-  type IFeeCalculationResult
+  type IFeeCalculationResult,
+  type IRequestFeePolicyAssignmentApproval,
+  type IRequestFeePolicyScheduleRemovalApproval
 } from '@typescript/services/fee-engine';
 
 // Session data for remaining preview operations and loaded scenario metadata.
@@ -62,6 +64,34 @@ const scheduleStates: Record<
   FUTURE: 'Future',
   REMOVED: 'Removed'
 };
+
+const getFeeEngineOptionList = async (uri: string): Promise<string[]> => {
+  const {
+    user: { auth }
+  } = store.getState();
+  const accessToken = await generateAccessToken({
+    method: 'GET',
+    uri,
+    secret: auth?.secretKey as string
+  });
+  const { axios } = AxiosRequest(accessToken, auth?.accessKey as string);
+  return axios
+    .get<string[]>(uri)
+    .then((response) => response.data)
+    .catch((error: AxiosError<IApiErrorResponse>) => {
+      const { code, message, ...rest } = axiosErrorHandler(error);
+      if (code && message)
+        throw {
+          error_code: code,
+          default_error_message: getErrorMessageByCode(code),
+          i18n_error_messages: null
+        };
+      throw rest;
+    });
+};
+
+export const getFeeRecipientRoleNameList = async (): Promise<string[]> =>
+  getFeeEngineOptionList(routes.getSchemeLevelSplitParticipantRoleNameList);
 
 const mapFeePolicySchedule = (
   item: IFeePolicyScheduleListResponse['policySchedules'][number]
@@ -149,6 +179,7 @@ export const processFeeScenarioApproval = async ({
     ENABLE_SCENARIO: routes.processScenarioActivationApproval,
     DISABLE_SCENARIO: routes.processScenarioDeactivationApproval,
     CREATE_FEE_POLICY: routes.processFeePolicyCreationApproval,
+    ASSIGN_FEE_POLICY: routes.processFeePolicyAssignmentApproval,
     REMOVE_FEE_POLICY_SCHEDULE: routes.processFeePolicyScheduleRemovalApproval
   };
   const uri = approvalRoutes[requestedAction];
@@ -405,6 +436,64 @@ export const requestFeePolicyCreationApproval = async (
     });
 };
 
+export const requestFeePolicyAssignmentApproval = async (
+  data: IRequestFeePolicyAssignmentApproval
+): Promise<unknown> => {
+  const {
+    user: { auth }
+  } = store.getState();
+  const uri = routes.requestFeePolicyAssignmentApproval;
+  const accessToken = await generateAccessToken({
+    method: 'POST',
+    uri,
+    secret: auth?.secretKey as string,
+    payload: data
+  });
+  const { axios } = AxiosRequest(accessToken, auth?.accessKey as string);
+  return axios
+    .post<unknown>(uri, data)
+    .then((response) => response.data)
+    .catch((error: AxiosError<IApiErrorResponse>) => {
+      const { code, message, ...rest } = axiosErrorHandler(error);
+      if (code && message)
+        throw {
+          error_code: code,
+          default_error_message: getErrorMessageByCode(code),
+          i18n_error_messages: null
+        };
+      throw rest;
+    });
+};
+
+export const requestFeePolicyScheduleRemovalApproval = async (
+  data: IRequestFeePolicyScheduleRemovalApproval
+): Promise<unknown> => {
+  const {
+    user: { auth }
+  } = store.getState();
+  const uri = routes.requestFeePolicyScheduleRemovalApproval;
+  const accessToken = await generateAccessToken({
+    method: 'POST',
+    uri,
+    secret: auth?.secretKey as string,
+    payload: data
+  });
+  const { axios } = AxiosRequest(accessToken, auth?.accessKey as string);
+  return axios
+    .post<unknown>(uri, data)
+    .then((response) => response.data)
+    .catch((error: AxiosError<IApiErrorResponse>) => {
+      const { code, message, ...rest } = axiosErrorHandler(error);
+      if (code && message)
+        throw {
+          error_code: code,
+          default_error_message: getErrorMessageByCode(code),
+          i18n_error_messages: null
+        };
+      throw rest;
+    });
+};
+
 export const requestScenarioCreationApproval = async (
   data: IRequestScenarioCreationApproval
 ): Promise<unknown> => {
@@ -563,7 +652,7 @@ const requestPolicyCreation = (
     draft.timezone
   );
   if (!effectiveAtEpoch || Number(effectiveAtEpoch) * 1000 <= Date.now())
-    throw new Error('ui.rp_future_required');
+    throw new Error('ui.fe_future_required');
   const effectiveAt = new Date(Number(effectiveAtEpoch) * 1000).toISOString();
   if (
     data.schedules.some(
@@ -585,6 +674,15 @@ const requestPolicyCreation = (
     )
   )
     throw new Error('ui.fe_duplicate_request');
+  if (draft.source === 'existing')
+    return requestFeePolicyAssignmentApproval({
+      scenarioId: scenario.id,
+      scenarioName: scenario.name,
+      currency: scenario.currency,
+      feePolicyId: source!.id,
+      feePolicyName: source!.name,
+      effectiveAt: effectiveAtEpoch
+    });
   return requestFeePolicyCreationApproval(
     buildFeePolicyCreationRequest(scenario, draft, effectiveAtEpoch)
   );
@@ -593,7 +691,7 @@ const requestPolicyCreation = (
 const createScheduleRemovalRequest = (
   change: Extract<FeeEngineChange, { action: 'REMOVE_SCHEDULE' }>,
   requestedBy: string
-): IFeeEngineRequest => {
+) => {
   const data = previewData;
   const schedule = data.schedules.find(
     (item) => item.id === change.data.scheduleId
@@ -615,12 +713,13 @@ const createScheduleRemovalRequest = (
     )
   )
     throw new Error('ui.fe_duplicate_request');
+  const feePolicyName =
+    data.policies.find((item) => item.id === schedule.policyId)?.name ??
+    schedule.policyName ??
+    schedule.policyId;
   const request: IFeeEngineRequest = {
     id: `FREQ-${Date.now()}-${data.requests.length + 1}`,
-    target:
-      data.policies.find((item) => item.id === schedule.policyId)?.name ??
-      schedule.policyName ??
-      schedule.policyId,
+    target: feePolicyName,
     scenario: scenario.name,
     currency: scenario.currency,
     requestedBy,
@@ -629,8 +728,16 @@ const createScheduleRemovalRequest = (
     status: 'PENDING',
     change: copy(change)
   };
-  data.requests.unshift(request);
-  return copy(request);
+  return requestFeePolicyScheduleRemovalApproval({
+    scenarioId: scenario.id,
+    scenarioName: scenario.name,
+    currency: scenario.currency,
+    feePolicyName,
+    policyScheduleId: schedule.id
+  }).then(() => {
+    data.requests.unshift(request);
+    return copy(request);
+  });
 };
 
 export const requestFeeEngineChange = async (
