@@ -32,6 +32,8 @@ const STATUS_OPTIONS = [
   { value: PendingApprovalStatus.REJECTED, labelKey: 'ui.rejected' }
 ] as const;
 
+const RATE_POLICY_APPROVALS_ENABLED = false;
+
 const getStatusLabel = (
   status: PendingApprovalStatus,
   t: (key: string) => string
@@ -71,7 +73,9 @@ const PendingApprovals = () => {
     hasActionPermission('ProcessScenarioActivationApproval') &&
     hasActionPermission('ProcessScenarioCreationApproval') &&
     hasActionPermission('ProcessScenarioDeactivationApproval');
-  const canViewRatePolicyTab = hasActionPermission('GetPendingApprovalList');
+  const canViewRatePolicyTab =
+    RATE_POLICY_APPROVALS_ENABLED &&
+    hasActionPermission('GetPendingApprovalList');
 
   const handleParticipantCountChange = useCallback((count: number) => {
     setParticipantCount(count);

@@ -200,6 +200,7 @@
   "ui.fe_and_above": "and above",
   "ui.fe_after_fixed": "after fixed splits",
   "ui.fe_remainder": "Remainder",
+  "ui.fe_remainder_percentage_only": "Remainder applies only to percentage splits",
   "ui.fe_test_policy": "Test Policy",
   "ui.fe_transfer_amount": "Transfer amount",
   "ui.fe_calculate": "Calculate",

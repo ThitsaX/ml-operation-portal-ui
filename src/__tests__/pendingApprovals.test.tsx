@@ -88,13 +88,12 @@ const showPage = () => {
   return { ...result, client };
 };
 
-it('appends both tabs and displays their reference columns and empty pagination', async () => {
+it('displays available approval tabs and the Fee Engine empty state', async () => {
   showPage();
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
     'Participant0',
     'NDC Thresholds0',
-    'Fee Engine0',
-    'Rate Policies0'
+    'Fee Engine0'
   ]);
   await userEvent.click(screen.getByRole('tab', { name: 'Fee Engine 0' }));
   let panel = within(screen.getByRole('tabpanel'));
@@ -125,25 +124,6 @@ it('appends both tabs and displays their reference columns and empty pagination'
   expect(panel.queryByText('Rows per page')).toBeNull();
   fireEvent.change(panel.getByRole('spinbutton'), { target: { value: '2' } });
   expect((panel.getByRole('spinbutton') as HTMLInputElement).value).toBe('1');
-  await userEvent.click(screen.getByRole('tab', { name: 'Rate Policies 0' }));
-  panel = within(screen.getByRole('tabpanel'));
-  expect(
-    panel.getAllByRole('columnheader').map((header) => header.textContent)
-  ).toEqual([
-    'Requested Action',
-    'RatePair',
-    'Policy / Target',
-    'Submitted By',
-    'Submitted At',
-    'Status',
-    'Application',
-    'Action'
-  ]);
-  expect(
-    screen
-      .getByRole('tab', { name: 'Rate Policies 0' })
-      .getAttribute('aria-selected')
-  ).toBe('true');
   await userEvent.click(screen.getByRole('tab', { name: 'Participant 0' }));
   expect(
     within(screen.getByRole('tabpanel')).getByText(
@@ -152,39 +132,9 @@ it('appends both tabs and displays their reference columns and empty pagination'
   ).toBeTruthy();
 });
 
-it('keeps the new tabs aligned when existing action permissions hide other tabs', async () => {
-  jest.mocked(hasActionPermission).mockReturnValue(false);
+it('hides Rate Policies until its approval API is available', async () => {
   showPage();
-  expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-    'Fee Engine0',
-    'Rate Policies0'
-  ]);
-  await userEvent.click(screen.getByRole('tab', { name: 'Rate Policies 0' }));
-  expect(
-    within(screen.getByRole('tabpanel')).getByRole('columnheader', {
-      name: 'RatePair'
-    })
-  ).toBeTruthy();
-  fireEvent.change(
-    within(screen.getByRole('tabpanel')).getByPlaceholderText('Search...'),
-    { target: { value: 'test' } }
-  );
-  await userEvent.type(screen.getByRole('combobox'), 'APPROVED');
-  await userEvent.click(
-    screen.getByRole('option', { name: 'APPROVED', exact: true })
-  );
-  expect(
-    (
-      within(screen.getByRole('tabpanel')).getByPlaceholderText(
-        'Search...'
-      ) as HTMLInputElement
-    ).value
-  ).toBe('');
-  expect(
-    screen
-      .getByRole('tab', { name: 'Rate Policies 0' })
-      .getAttribute('aria-selected')
-  ).toBe('true');
+  expect(screen.queryByRole('tab', { name: /Rate Policies/ })).toBeNull();
 });
 
 it('requires every Fee Engine process permission to show the Fee Engine tab', async () => {

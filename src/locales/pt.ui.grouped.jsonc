@@ -208,6 +208,7 @@
   "ui.fe_and_above": "e acima",
   "ui.fe_after_fixed": "após parcelas fixas",
   "ui.fe_remainder": "Restante",
+  "ui.fe_remainder_percentage_only": "O restante aplica-se apenas às parcelas percentuais",
   "ui.fe_test_policy": "Testar política",
   "ui.fe_transfer_amount": "Valor da transferência",
   "ui.fe_calculate": "Calcular",

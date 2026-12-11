@@ -14,7 +14,8 @@ import {
   Radio,
   SimpleGrid,
   Stack,
-  Text
+  Text,
+  Tooltip
 } from '@chakra-ui/react';
 import { useTranslation } from 'react-i18next';
 import Decimal from 'decimal.js';
@@ -328,24 +329,31 @@ const FeeTierEditor = ({
                       </Box>
                     </FormControl>
                     <Flex gap={4} align="center">
-                      <Radio
-                        name={`remainder-${index}`}
-                        isChecked={
-                          split.remainder ||
-                          (percentageSplitCount === 1 &&
-                            split.type === 'PERCENTAGE')
-                        }
-                        isDisabled={split.type === 'FIXED'}
-                        onChange={() =>
-                          updateTier(index, {
-                            splits: tier.splits.map((item, i) => ({
-                              ...item,
-                              remainder: i === splitIndex
-                            }))
-                          })
-                        }>
-                        {t('ui.fe_remainder')}
-                      </Radio>
+                      <Tooltip
+                        label={t('ui.fe_remainder_percentage_only')}
+                        bg="white"
+                        color="black"
+                        isDisabled={split.type !== 'FIXED'}
+                        shouldWrapChildren>
+                        <Radio
+                          name={`remainder-${index}`}
+                          isChecked={
+                            split.remainder ||
+                            (percentageSplitCount === 1 &&
+                              split.type === 'PERCENTAGE')
+                          }
+                          isDisabled={split.type === 'FIXED'}
+                          onChange={() =>
+                            updateTier(index, {
+                              splits: tier.splits.map((item, i) => ({
+                                ...item,
+                                remainder: i === splitIndex
+                              }))
+                            })
+                          }>
+                          {t('ui.fe_remainder')}
+                        </Radio>
+                      </Tooltip>
                       <Button
                         variant="ghost"
                         colorScheme="red"
