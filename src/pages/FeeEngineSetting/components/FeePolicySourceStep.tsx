@@ -102,9 +102,12 @@ const FeePolicySourceStep = ({
             policyListQuery.isFetching ||
             (!!draft.policyId && sourcePolicyQuery.isFetching)
           }
-          isDisabled={isBusy || policiesUnavailable}
+          isDisabled={
+            isBusy || policyListQuery.isLoading || policyListQuery.isError
+          }
           menuPortalTarget
           menuPlacement="auto"
+          noOptionsMessage={() => t('ui.fe_no_policies')}
           options={sourcePolicies.map((policy) => ({
             value: policy.id,
             label: `${policy.name} · ${policy.id}`

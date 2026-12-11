@@ -24,6 +24,9 @@ import { useGetFeeRecipientRoleNameList } from '@hooks/services/fee-engine';
 import {
   defaultFeeTiers,
   FEE_RECIPIENTS,
+  getFeeSplitValueValidation,
+  getFeeTierMinimumValidation,
+  getFeeTierValueValidation,
   mapFeeRecipientRole,
   validateFeeTiers
 } from '@helpers/fee-engine';
@@ -67,9 +70,27 @@ const FeeTierEditor = ({
     value,
     label: getRecipientLabel(value)
   }));
+  const normalizeRemainderSelection = (tier: IFeeTier): IFeeTier => {
+    const percentageIndexes = tier.splits.reduce<number[]>(
+      (indexes, split, splitIndex) =>
+        split.type === 'PERCENTAGE' ? [...indexes, splitIndex] : indexes,
+      []
+    );
+    if (percentageIndexes.length !== 1) return tier;
+    const remainderIndex = percentageIndexes[0];
+    return {
+      ...tier,
+      splits: tier.splits.map((split, splitIndex) => ({
+        ...split,
+        remainder: splitIndex === remainderIndex
+      }))
+    };
+  };
   const updateTier = (index: number, changes: Partial<IFeeTier>) =>
     onTiersChange(
-      tiers.map((tier, i) => (i === index ? { ...tier, ...changes } : tier))
+      tiers.map((tier, i) =>
+        i === index ? normalizeRemainderSelection({ ...tier, ...changes }) : tier
+      )
     );
   const updateTierSplit = (
     index: number,
@@ -100,11 +121,35 @@ const FeeTierEditor = ({
           [tier],
           scenario.precision
         );
+        const minimumValidation = getFeeTierMinimumValidation(tiers, index);
+        const minimumError = minimumValidation
+          ? String(
+              'values' in minimumValidation
+                ? t(minimumValidation.key, minimumValidation.values)
+                : t(minimumValidation.key)
+            )
+          : tierValidationError === 'ui.fe_invalid_minimum'
+            ? t('ui.fe_invalid_minimum')
+            : '';
+        const feeValueError = getFeeTierValueValidation(
+          tier,
+          scenario.precision
+        );
         const hasFixedAllocationCoverageWarning =
           tier.type === 'PERCENTAGE' &&
           tier.splits.some(
             (split) => split.type === 'FIXED' && Number(split.value) > 0
           );
+        const tierNoticeKey =
+          tierValidationError &&
+          ![
+            'ui.fe_invalid_minimum',
+            'ui.fe_invalid_fee',
+            'ui.fe_invalid_precision',
+            'ui.fe_invalid_split'
+          ].includes(tierValidationError)
+            ? tierValidationError
+            : '';
         return (
           <Box key={index} borderWidth="1px" borderRadius="lg" p={4}>
             <Flex justify="space-between" align="center" mb={4}>
@@ -127,7 +172,7 @@ const FeeTierEditor = ({
             <SimpleGrid columns={{ base: 1, md: 2, xl: 4 }} spacing={4}>
               <FormControl
                 isRequired
-                isInvalid={tierValidationError === 'ui.fe_invalid_minimum'}>
+                isInvalid={!!minimumError}>
                 <FormLabel htmlFor={`tier-${index}-min`}>
                   {t('ui.fe_minimum')} ({scenario.currency})
                 </FormLabel>
@@ -139,9 +184,9 @@ const FeeTierEditor = ({
                     updateTier(index, { min: event.target.value })
                   }
                 />
-                <FormErrorMessage>
-                  {t('ui.fe_invalid_minimum')}
-                </FormErrorMessage>
+                <Box h="28px" overflow="visible">
+                  <FormErrorMessage>{minimumError}</FormErrorMessage>
+                </Box>
               </FormControl>
               <FormControl isRequired>
                 <FormLabel>{t('ui.fe_fee_type')}</FormLabel>
@@ -159,10 +204,7 @@ const FeeTierEditor = ({
               </FormControl>
               <FormControl
                 isRequired
-                isInvalid={
-                  tierValidationError === 'ui.fe_invalid_fee' ||
-                  tierValidationError === 'ui.fe_invalid_precision'
-                }>
+                isInvalid={!!feeValueError}>
                 <FormLabel htmlFor={`tier-${index}-value`}>
                   {t('ui.fe_fee_value')} (
                   {tier.type === 'FIXED' ? scenario.currency : '%'})
@@ -175,9 +217,11 @@ const FeeTierEditor = ({
                     updateTier(index, { value: event.target.value })
                   }
                 />
-                <FormErrorMessage>
-                  {t(tierValidationError || 'ui.fe_invalid_fee')}
-                </FormErrorMessage>
+                <Box h="28px" overflow="visible">
+                  <FormErrorMessage>
+                    {feeValueError ? t(feeValueError) : ''}
+                  </FormErrorMessage>
+                </Box>
               </FormControl>
               <FormControl isRequired>
                 <FormLabel>{t('ui.fe_rounding')}</FormLabel>
@@ -195,101 +239,130 @@ const FeeTierEditor = ({
               </FormControl>
             </SimpleGrid>
             <Heading fontSize="sm" mt={5} mb={3}>
-              {t('ui.fe_fee_distribution')}
+              {t('ui.fe_fee_split_for_tier', { tier: index + 1 })}
             </Heading>
             <Stack spacing={3}>
-              {tier.splits.map((split, splitIndex) => (
-                <SimpleGrid
-                  key={splitIndex}
-                  columns={{ base: 1, md: 2, xl: 4 }}
-                  spacing={4}
-                  alignItems="end">
-                  <FormControl isRequired>
-                    <FormLabel>{t('ui.fe_recipient')}</FormLabel>
-                    <CustomSelect
-                      options={recipientOptions}
-                      isLoading={recipientRoles.isFetching}
-                      isDisabled={recipientRoles.isError}
-                      isOptionDisabled={(option) =>
-                        option.value !== split.recipient &&
-                        tier.splits.some(
-                          (item) => item.recipient === option.value
-                        )
-                      }
-                      value={{
-                        value: split.recipient,
-                        label: getRecipientLabel(split.recipient)
-                      }}
-                      onChange={(option) =>
-                        updateTierSplit(index, splitIndex, {
-                          recipient: option?.value as IFeeSplit['recipient']
-                        })
-                      }
-                    />
-                  </FormControl>
-                  <FormControl isRequired>
-                    <FormLabel>{t('ui.fe_split_type')}</FormLabel>
-                    <CustomSelect
-                      options={feeTypeOptions}
-                      value={
-                        feeTypeOptions.find(
-                          (option) => option.value === split.type
-                        )!
-                      }
-                      onChange={(option) =>
-                        updateTierSplit(index, splitIndex, {
-                          type: option?.value as IFeeSplit['type'],
-                          remainder:
-                            option?.value === 'FIXED' ? false : split.remainder
-                        })
-                      }
-                    />
-                  </FormControl>
-                  <FormControl isRequired>
-                    <FormLabel htmlFor={`split-${index}-${splitIndex}`}>
-                      {t('ui.fe_split_value')} (
-                      {split.type === 'FIXED' ? scenario.currency : '%'})
-                    </FormLabel>
-                    <Input
-                      id={`split-${index}-${splitIndex}`}
-                      inputMode="decimal"
-                      value={split.value}
-                      onChange={(event) =>
-                        updateTierSplit(index, splitIndex, {
-                          value: event.target.value
-                        })
-                      }
-                    />
-                  </FormControl>
-                  <Flex gap={4} align="center" pb={1}>
-                    <Radio
-                      name={`remainder-${index}`}
-                      isChecked={split.remainder}
-                      isDisabled={split.type === 'FIXED'}
-                      onChange={() =>
-                        updateTier(index, {
-                          splits: tier.splits.map((item, i) => ({
-                            ...item,
-                            remainder: i === splitIndex
-                          }))
-                        })
-                      }>
-                      {t('ui.fe_remainder')}
-                    </Radio>
-                    <Button
-                      variant="ghost"
-                      colorScheme="red"
-                      onClick={(event) => {
-                        if (event.detail > 1) return;
-                        updateTier(index, {
-                          splits: tier.splits.filter((_, i) => i !== splitIndex)
-                        });
-                      }}>
-                      {t('ui.fe_remove')}
-                    </Button>
-                  </Flex>
-                </SimpleGrid>
-              ))}
+              {tier.splits.map((split, splitIndex) => {
+                const splitValueError = getFeeSplitValueValidation(split);
+                const percentageSplitCount = tier.splits.filter(
+                  (item) => item.type === 'PERCENTAGE'
+                ).length;
+                return (
+                  <SimpleGrid
+                    key={splitIndex}
+                    columns={{ base: 1, md: 2, xl: 4 }}
+                    spacing={4}
+                    alignItems="start">
+                    <FormControl isRequired>
+                      <CustomSelect
+                        options={recipientOptions}
+                        isLoading={recipientRoles.isFetching}
+                        isDisabled={recipientRoles.isError}
+                        isOptionDisabled={(option) =>
+                          option.value !== split.recipient &&
+                          tier.splits.some(
+                            (item) => item.recipient === option.value
+                          )
+                        }
+                        value={{
+                          value: split.recipient,
+                          label: getRecipientLabel(split.recipient)
+                        }}
+                        onChange={(option) =>
+                          updateTierSplit(index, splitIndex, {
+                            recipient: option?.value as IFeeSplit['recipient']
+                          })
+                        }
+                      />
+                    </FormControl>
+                    <FormControl isRequired>
+                      <CustomSelect
+                        options={feeTypeOptions}
+                        value={
+                          feeTypeOptions.find(
+                            (option) => option.value === split.type
+                          )!
+                        }
+                        onChange={(option) =>
+                          updateTierSplit(index, splitIndex, {
+                            type: option?.value as IFeeSplit['type'],
+                            remainder:
+                              option?.value === 'FIXED'
+                                ? false
+                                : split.remainder
+                          })
+                        }
+                      />
+                    </FormControl>
+                    <FormControl isRequired isInvalid={!!splitValueError}>
+                      <Flex align="center" gap={2}>
+                        <Input
+                          id={`split-${index}-${splitIndex}`}
+                          aria-label={`${t('ui.fe_split_value')} ${
+                            split.type === 'FIXED' ? scenario.currency : '%'
+                          }`}
+                          flex={1}
+                          minW={0}
+                          inputMode="decimal"
+                          value={split.value}
+                          onChange={(event) =>
+                            updateTierSplit(index, splitIndex, {
+                              value: event.target.value
+                            })
+                          }
+                        />
+                        <Text
+                          as="span"
+                          color="gray.600"
+                          fontSize="sm"
+                          whiteSpace="nowrap">
+                          {split.type === 'FIXED'
+                            ? scenario.currency
+                            : t('ui.fe_percentage_after_fixed_splits')}
+                        </Text>
+                      </Flex>
+                      <Box h="28px" overflow="visible">
+                        <FormErrorMessage>
+                          {splitValueError ? t(splitValueError) : ''}
+                        </FormErrorMessage>
+                      </Box>
+                    </FormControl>
+                    <Flex gap={4} align="center">
+                      <Radio
+                        name={`remainder-${index}`}
+                        isChecked={
+                          split.remainder ||
+                          (percentageSplitCount === 1 &&
+                            split.type === 'PERCENTAGE')
+                        }
+                        isDisabled={split.type === 'FIXED'}
+                        onChange={() =>
+                          updateTier(index, {
+                            splits: tier.splits.map((item, i) => ({
+                              ...item,
+                              remainder: i === splitIndex
+                            }))
+                          })
+                        }>
+                        {t('ui.fe_remainder')}
+                      </Radio>
+                      <Button
+                        variant="ghost"
+                        colorScheme="red"
+                        onClick={(event) => {
+                          if (event.detail > 1) return;
+                          updateTier(index, {
+                            splits: tier.splits.filter(
+                              (_, i) => i !== splitIndex
+                            )
+                          });
+                        }}>
+                        {t('ui.fe_remove')}
+                      </Button>
+                    </Flex>
+                  </SimpleGrid>
+                );
+              })}
               <Button
                 alignSelf="start"
                 size="sm"
@@ -319,25 +392,28 @@ const FeeTierEditor = ({
               <Text fontSize="sm" color="gray.600">
                 {t('ui.fe_split_hint')}
               </Text>
-              {tierValidationError &&
-                ![
-                  'ui.fe_invalid_minimum',
-                  'ui.fe_invalid_fee',
-                  'ui.fe_invalid_precision'
-                ].includes(tierValidationError) && (
-                  <Alert status="warning" fontSize="sm" borderRadius="md">
-                    <AlertIcon />
-                    {t(tierValidationError, {
-                      defaultValue: tierValidationError
-                    })}
-                  </Alert>
-                )}
-              {hasFixedAllocationCoverageWarning && (
-                <Alert status="info" fontSize="sm" borderRadius="md">
-                  <AlertIcon />
-                  {t('ui.fe_coverage_warning')}
-                </Alert>
-              )}
+              {tierNoticeKey || hasFixedAllocationCoverageWarning ? (
+                <Box
+                  bg="purple.50"
+                  color="purple.700"
+                  borderRadius="md"
+                  p={3}
+                  fontSize="sm"
+                  role="status">
+                  <Stack spacing={1}>
+                    {tierNoticeKey && (
+                      <Text>
+                        {t(tierNoticeKey, {
+                          defaultValue: tierNoticeKey
+                        })}
+                      </Text>
+                    )}
+                    {hasFixedAllocationCoverageWarning && (
+                      <Text>{t('ui.fe_coverage_warning')}</Text>
+                    )}
+                  </Stack>
+                </Box>
+              ) : null}
             </Stack>
           </Box>
         );

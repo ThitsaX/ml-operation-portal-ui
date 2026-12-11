@@ -15,6 +15,9 @@ import {
   calculateFee,
   buildFeePolicyCreationRequest,
   defaultFeeTiers,
+  getFeeSplitValueValidation,
+  getFeeTierMinimumValidation,
+  getFeeTierValueValidation,
   validateFeeTiers,
   feeScheduleState,
   parseCurrentFeePolicy
@@ -91,6 +94,46 @@ jest.mock('@helpers/errors', () => ({
 }));
 
 describe('fee policy preview calculations', () => {
+  it('returns field-level fee and split validation messages', () => {
+    const tier = defaultFeeTiers('USD')[0];
+
+    expect(
+      getFeeTierValueValidation({ ...tier, type: 'PERCENTAGE', value: '-1' }, 2)
+    ).toBe('ui.fe_invalid_percentage_fee');
+    expect(
+      getFeeTierValueValidation({ ...tier, type: 'FIXED', value: '-1' }, 2)
+    ).toBe('ui.fe_invalid_fee');
+    expect(
+      getFeeTierValueValidation({ ...tier, type: 'PERCENTAGE', value: '101' }, 2)
+    ).toBe('ui.fe_invalid_percentage_fee');
+    expect(
+      getFeeSplitValueValidation({
+        ...tier.splits[0],
+        value: '-1'
+      })
+    ).toBe('ui.fe_invalid_split');
+  });
+
+  it('returns contextual minimum validation messages in display order', () => {
+    const tiers = defaultFeeTiers('USD').concat(defaultFeeTiers('USD'));
+    tiers[0].min = '10';
+    tiers[1].min = '10';
+
+    expect(getFeeTierMinimumValidation(tiers, 0)).toEqual({
+      key: 'ui.fe_minimum_less_than_next',
+      values: { tier: 1, nextTier: 2, value: '10' }
+    });
+    expect(getFeeTierMinimumValidation(tiers, 1)).toEqual({
+      key: 'ui.fe_minimum_greater_than_previous',
+      values: { tier: 2, previousTier: 1, value: '10' }
+    });
+
+    tiers[1].min = '-1';
+    expect(getFeeTierMinimumValidation(tiers, 1)).toEqual({
+      key: 'ui.fe_invalid_minimum_value'
+    });
+  });
+
   it('uses the generic starter tier for fee previews', () => {
     const policy = { tiers: defaultFeeTiers('GNF') };
     expect(calculateFee(policy, '1', 2)).toEqual({
@@ -139,6 +182,19 @@ describe('fee policy preview calculations', () => {
     invalid.splits[0].value = '20';
     invalid.splits[2].remainder = false;
     expect(validateFeeTiers([invalid], 2)).toBe('ui.fe_remainder_required');
+  });
+
+  it('requires a percentage split for percentage fee tiers', () => {
+    const tier = defaultFeeTiers('USD')[0];
+    tier.splits = tier.splits.map((split) => ({
+      ...split,
+      type: 'FIXED',
+      remainder: false
+    }));
+
+    expect(validateFeeTiers([tier], 2)).toBe(
+      'ui.fe_percentage_split_required'
+    );
   });
 
   it('applies percentages after fixed allocations and rejects insufficient fee coverage', () => {

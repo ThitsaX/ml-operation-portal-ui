@@ -146,54 +146,61 @@ const FeePolicySummary = ({
                 </Tr>
               </Thead>
               <Tbody>
-                {policy.tiers.map((tier, index) => (
-                  <Tr key={`${tier.min}-${index}`}>
-                    <Td>{index + 1}</Td>
-                    <Td>
-                      {new Decimal(tier.min || 0).toFixed(scenario.precision)}{' '}
-                      {policy.tiers[index + 1]
-                        ? `– ${new Decimal(policy.tiers[index + 1].min || 0).minus(new Decimal(10).pow(-scenario.precision)).toFixed(scenario.precision)}`
-                        : t('ui.fe_and_above')}{' '}
-                      {scenario.currency}
-                    </Td>
-                    <Td>
-                      {tier.value}
-                      {tier.type === 'PERCENTAGE'
-                        ? '%'
-                        : ` ${scenario.currency}`}
-                      <Text mt={1} fontSize="xs" color="gray.500">
-                        {tier.rounding}
-                      </Text>
-                    </Td>
-                    {FEE_RECIPIENTS.map((recipient) => {
-                      const split = tier.splits.find(
-                        (item) => item.recipient === recipient
-                      );
-                      return (
-                        <Td key={recipient}>
-                          {split ? (
-                            <>
-                              {split.value}
-                              {split.type === 'PERCENTAGE'
-                                ? '%'
-                                : ` ${scenario.currency}`}
-                              <Text fontSize="xs" color="gray.500" mt={1}>
+                {policy.tiers.map((tier, index) => {
+                  const percentageSplitCount = tier.splits.filter(
+                    (item) => item.type === 'PERCENTAGE'
+                  ).length;
+                  return (
+                    <Tr key={`${tier.min}-${index}`}>
+                      <Td>{index + 1}</Td>
+                      <Td>
+                        {new Decimal(tier.min || 0).toFixed(scenario.precision)}{' '}
+                        {policy.tiers[index + 1]
+                          ? `– ${new Decimal(policy.tiers[index + 1].min || 0).minus(new Decimal(10).pow(-scenario.precision)).toFixed(scenario.precision)}`
+                          : t('ui.fe_and_above')}{' '}
+                        {scenario.currency}
+                      </Td>
+                      <Td>
+                        {tier.value}
+                        {tier.type === 'PERCENTAGE'
+                          ? '%'
+                          : ` ${scenario.currency}`}
+                        <Text mt={1} fontSize="xs" color="gray.500">
+                          {tier.rounding}
+                        </Text>
+                      </Td>
+                      {FEE_RECIPIENTS.map((recipient) => {
+                        const split = tier.splits.find(
+                          (item) => item.recipient === recipient
+                        );
+                        return (
+                          <Td key={recipient}>
+                            {split ? (
+                              <>
+                                {split.value}
                                 {split.type === 'PERCENTAGE'
-                                  ? t('ui.fe_after_fixed')
-                                  : ''}
-                                {split.remainder
-                                  ? ` · ${t('ui.fe_remainder')}`
-                                  : ''}
-                              </Text>
-                            </>
-                          ) : (
-                            '—'
-                          )}
-                        </Td>
-                      );
-                    })}
-                  </Tr>
-                ))}
+                                  ? '%'
+                                  : ` ${scenario.currency}`}
+                                <Text fontSize="xs" color="gray.500" mt={1}>
+                                  {split.type === 'PERCENTAGE'
+                                    ? t('ui.fe_after_fixed')
+                                    : ''}
+                                  {split.remainder ||
+                                  (percentageSplitCount === 1 &&
+                                    split.type === 'PERCENTAGE')
+                                    ? ` · ${t('ui.fe_remainder')}`
+                                    : ''}
+                                </Text>
+                              </>
+                            ) : (
+                              '—'
+                            )}
+                          </Td>
+                        );
+                      })}
+                    </Tr>
+                  );
+                })}
               </Tbody>
             </Table>
           </TableContainer>

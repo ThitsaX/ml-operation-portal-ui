@@ -27,6 +27,7 @@ import { ITimezoneOption } from 'react-timezone-select';
 import { FiPlus } from 'react-icons/fi';
 import { getErrorMessage } from '@helpers/errors';
 import { formatEpochToTZ } from '@helpers/dateHelper';
+import { hasActionPermission } from '@helpers/permissions';
 import CustomSelect from '@components/interface/CustomSelect';
 import ConfirmDialog from '@components/interface/ConfirmationDialog';
 import { getRateTimeline } from '@helpers/rate-policy';
@@ -60,6 +61,7 @@ const RatePolicySetting = () => {
     if (!pendingSubmission.current) setModal(null);
   };
   const user = useGetUserState();
+  const canRequestApproval = hasActionPermission('CreateApprovalRequest');
   const timezone = useSelector<RootState, ITimezoneOption>(
     (state) => state.app.selectedTimezone
   ).value;
@@ -182,15 +184,17 @@ const RatePolicySetting = () => {
             </Text>
           </Box>
           <Flex gap={3} flexWrap="wrap">
-            <Button
-              colorScheme="blue"
-              leftIcon={<FiPlus />}
-              isDisabled={ratePolicyRequest.isLoading}
-              onClick={() => {
-                if (!pendingSubmission.current) setModal('create');
-              }}>
-              {t('ui.rp_create_policy')}
-            </Button>
+            {canRequestApproval && (
+              <Button
+                colorScheme="blue"
+                leftIcon={<FiPlus />}
+                isDisabled={ratePolicyRequest.isLoading}
+                onClick={() => {
+                  if (!pendingSubmission.current) setModal('create');
+                }}>
+                {t('ui.rp_create_policy')}
+              </Button>
+            )}
           </Flex>
         </Flex>
         <Alert status="info" borderRadius="md" fontSize="sm">
@@ -208,6 +212,7 @@ const RatePolicySetting = () => {
             onBack={() => setSearchParams({})}
             onSchedule={setSchedulePolicy}
             onStatus={() => setModal('status')}
+            canRequestApproval={canRequestApproval}
             onRefresh={() => {
               setNow(Date.now());
               void refetch({ cancelRefetch: false });

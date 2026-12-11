@@ -187,6 +187,16 @@ it('keeps the new tabs aligned when existing action permissions hide other tabs'
   ).toBe('true');
 });
 
+it('requires every Fee Engine process permission to show the Fee Engine tab', async () => {
+  jest.mocked(hasActionPermission).mockImplementation(
+    (action) => action !== 'ProcessFeePolicyCreationApproval'
+  );
+  showPage();
+  expect(
+    screen.queryByRole('tab', { name: /Fee Engine/ })
+  ).toBeNull();
+});
+
 it('displays the fee list, updates the status badge, and preserves application outcome separately', async () => {
   const pending = feeApprovalListResponse.pendingApprovalList[0];
   jest.mocked(feeEngineService.getFeeApprovalList).mockResolvedValue([

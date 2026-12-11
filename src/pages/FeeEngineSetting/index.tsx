@@ -57,7 +57,21 @@ const FeeEngineSetting = () => {
     if (!pendingSubmission.current) setModal(null);
   };
   const user = useGetUserState();
-  const canRequestApproval = hasActionPermission('CreateApprovalRequest');
+  const canRequestScenarioCreation = hasActionPermission(
+    'RequestScenarioCreationApproval'
+  );
+  const canRequestScenarioActivation = hasActionPermission(
+    'RequestScenarioActivationApproval'
+  );
+  const canRequestScenarioDeactivation = hasActionPermission(
+    'RequestScenarioDeactivationApproval'
+  );
+  const canRequestFeePolicyCreation = hasActionPermission(
+    'RequestFeePolicyCreationApproval'
+  );
+  const canRequestFeePolicyScheduleRemoval = hasActionPermission(
+    'RequestFeePolicyScheduleRemovalApproval'
+  );
   const currencies = useGetCurrencyList();
   const selectedTimezone = useSelector<RootState, ITimezoneOption>(
     (state) => state.app.selectedTimezone
@@ -113,6 +127,26 @@ const FeeEngineSetting = () => {
 
   const handleFeeEngineChange = (change: FeeEngineChange) => {
     if (pendingSubmission.current) return pendingSubmission.current;
+    if (change.action === 'CREATE_SCENARIO') {
+      const scenarioName = change.data.name.trim().toUpperCase();
+      const currency = change.data.currency.trim().toUpperCase();
+      const scenarioExists = feeEngineData.scenarios.some(
+        (item) =>
+          item.name.trim().toUpperCase() === scenarioName &&
+          item.currency.trim().toUpperCase() === currency
+      );
+      if (scenarioExists) {
+        toast({
+          title: t('ui.error'),
+          position: 'top',
+          description: t('ui.fe_duplicate_scenario_currency'),
+          status: 'error',
+          duration: 3000,
+          isClosable: true
+        });
+        return Promise.resolve();
+      }
+    }
     setIsSaving(true);
     const submission = (async () => {
       try {
@@ -228,7 +262,10 @@ const FeeEngineSetting = () => {
                 setWizard(false);
               }}
               onAssign={() => setWizard(true)}
-              canRequestApproval={canRequestApproval}
+              canRequestFeePolicyCreation={canRequestFeePolicyCreation}
+              canRequestFeePolicyScheduleRemoval={canRequestFeePolicyScheduleRemoval}
+              canRequestScenarioActivation={canRequestScenarioActivation}
+              canRequestScenarioDeactivation={canRequestScenarioDeactivation}
               onStatus={() => setModal('status')}
               onTest={(policy) => {
                 setTestPolicy(policy);
@@ -279,7 +316,7 @@ const FeeEngineSetting = () => {
                 </Text>
               </Box>
               <Flex gap={3} flexWrap="wrap">
-                {canRequestApproval && (
+                {canRequestScenarioCreation && (
                   <Button
                     colorScheme="blue"
                     leftIcon={<FiPlus />}

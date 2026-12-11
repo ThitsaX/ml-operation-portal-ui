@@ -63,8 +63,15 @@ const PendingApprovals = () => {
     hasActionPermission('SubmitNdcThresholdApproval') &&
     hasActionPermission('GetNdcThresholdApprovalList') &&
     hasActionPermission('ModifyNdcThresholdApprovalAction');
-  const canViewFeeEngineTab = hasActionPermission('GetPendingApprovalList');
-  const canViewRatePolicyTab = canViewFeeEngineTab;
+  const canViewFeeEngineTab =
+    hasActionPermission('GetFeeApprovalList') &&
+    hasActionPermission('ProcessFeePolicyCreationApproval') &&
+    hasActionPermission('ProcessFeePolicyScheduleRemovalApproval') &&
+    hasActionPermission('ProcessFeePolicyAssignmentApproval') &&
+    hasActionPermission('ProcessScenarioActivationApproval') &&
+    hasActionPermission('ProcessScenarioCreationApproval') &&
+    hasActionPermission('ProcessScenarioDeactivationApproval');
+  const canViewRatePolicyTab = hasActionPermission('GetPendingApprovalList');
 
   const handleParticipantCountChange = useCallback((count: number) => {
     setParticipantCount(count);

@@ -40,6 +40,7 @@ interface Props {
   onBack: () => void;
   onSchedule: (policy: IRatePolicy) => void;
   onStatus: () => void;
+  canRequestApproval: boolean;
   onRefresh: () => void;
   isRefreshing: boolean;
 }
@@ -52,6 +53,7 @@ const RatePairDetails = ({
   onBack,
   onSchedule,
   onStatus,
+  canRequestApproval,
   onRefresh,
   isRefreshing
 }: Props) => {
@@ -114,15 +116,20 @@ const RatePairDetails = ({
         <Button leftIcon={<FiArrowLeft />} variant="ghost" onClick={onBack}>
           {t('ui.rp_rate_pairs')}
         </Button>
-        <Button variant="outline" isDisabled={pendingStatus} onClick={onStatus}>
-          {t(
-            pendingStatus
-              ? 'ui.rp_pending_status_label'
-              : pair?.enabled
-                ? 'ui.rp_request_disable'
-                : 'ui.rp_request_enable'
-          )}
-        </Button>
+        {canRequestApproval && (
+          <Button
+            variant="outline"
+            isDisabled={pendingStatus}
+            onClick={onStatus}>
+            {t(
+              pendingStatus
+                ? 'ui.rp_pending_status_label'
+                : pair?.enabled
+                  ? 'ui.rp_request_disable'
+                  : 'ui.rp_request_enable'
+            )}
+          </Button>
+        )}
       </Flex>
       <HStack spacing={3}>
         <Heading fontSize="2xl">{ratePair}</Heading>
@@ -270,12 +277,16 @@ const RatePairDetails = ({
                 <Td>{rateText(current)}</Td>
                 <Td>{rateText(future[0])}</Td>
                 <Td>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => onSchedule(policy)}>
-                    {t('ui.rp_schedule_rate')}
-                  </Button>
+                  {canRequestApproval ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onSchedule(policy)}>
+                      {t('ui.rp_schedule_rate')}
+                    </Button>
+                  ) : (
+                    '—'
+                  )}
                 </Td>
               </Tr>
             );

@@ -20,6 +20,7 @@ interface BaseProps {
   isDisabled?: boolean;
   isLoading?: boolean;
   isOptionDisabled?: (option: OptionType) => boolean;
+  noOptionsMessage?: () => string;
   inputValue?: string;
   onInputChange?: (inputValue: string, actionMeta: InputActionMeta) => string;
   menuPlacement?: MenuPlacement; // 'auto' | 'top' | 'bottom'
@@ -57,6 +58,7 @@ const CustomSelect: React.FC<UnifiedSelectProps> = (props) => {
     isDisabled = false,
     isLoading = false,
     isOptionDisabled,
+    noOptionsMessage,
     inputValue,
     onInputChange,
     menuPlacement = 'auto',
@@ -198,6 +200,7 @@ const CustomSelect: React.FC<UnifiedSelectProps> = (props) => {
     isDisabled,
     isLoading,
     isOptionDisabled,
+    noOptionsMessage,
     inputValue,
     onInputChange,
     menuPlacement,

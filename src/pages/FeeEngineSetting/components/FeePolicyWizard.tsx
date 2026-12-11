@@ -195,6 +195,7 @@ const FeePolicyWizard = ({
         'ui.fe_policy_name_required',
         'ui.fe_policy_rules_unavailable'
       ].includes(wizardError)) ||
+    currentStep === 1 ||
     (currentStep === 2 &&
       ['ui.fe_future_required', 'ui.fe_timezone_required'].includes(
         wizardError
