@@ -50,7 +50,10 @@ interface FeeScenarioDetailsProps {
   timezoneLabel: string;
   onBack: () => void;
   onAssign: () => void;
-  canRequestApproval: boolean;
+  canRequestFeePolicyCreation: boolean;
+  canRequestFeePolicyScheduleRemoval: boolean;
+  canRequestScenarioActivation: boolean;
+  canRequestScenarioDeactivation: boolean;
   onStatus: () => void;
   onTest: (policy: IFeePolicy) => void;
   onInspect: (schedule: IFeeSchedule) => void;
@@ -65,7 +68,10 @@ const FeeScenarioDetails = ({
   timezoneLabel,
   onBack,
   onAssign,
-  canRequestApproval,
+  canRequestFeePolicyCreation,
+  canRequestFeePolicyScheduleRemoval,
+  canRequestScenarioActivation,
+  canRequestScenarioDeactivation,
   onStatus,
   onTest,
   onInspect,
@@ -73,6 +79,9 @@ const FeeScenarioDetails = ({
 }: FeeScenarioDetailsProps) => {
   const { t } = useTranslation();
   const toast = useToast();
+  const canRequestScenarioStatus = scenario.enabled
+    ? canRequestScenarioDeactivation
+    : canRequestScenarioActivation;
   const [scheduleSearch, setScheduleSearch] = useState('');
   const [scheduleStatus, setScheduleStatus] = useState('Current + Future');
   const [scheduleSort, setScheduleSort] = useState<
@@ -144,7 +153,7 @@ const FeeScenarioDetails = ({
         <Button colorScheme="blue" leftIcon={<FiArrowLeft />} onClick={onBack}>
           {t('ui.fe_all_scenarios')}
         </Button>
-        {canRequestApproval && (
+        {canRequestScenarioStatus && (
           <Button colorScheme="blue" onClick={onStatus}>
             {t(
               scenario.enabled
@@ -164,7 +173,7 @@ const FeeScenarioDetails = ({
             {t(scenario.enabled ? 'ui.fe_enabled' : 'ui.fe_disabled')}
           </Text>
         </Box>
-        {canRequestApproval && (
+        {canRequestFeePolicyCreation && (
           <Button colorScheme="blue" onClick={onAssign}>
             {t('ui.fe_create_assign')}
           </Button>
@@ -347,7 +356,8 @@ const FeeScenarioDetails = ({
                       </Badge>
                     </Td>
                     <Td>
-                      {scheduleState === 'Future' && canRequestApproval ? (
+                      {scheduleState === 'Future' &&
+                      canRequestFeePolicyScheduleRemoval ? (
                         <Button
                           colorScheme="blue"
                           size="sm"

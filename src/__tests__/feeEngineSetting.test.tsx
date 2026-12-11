@@ -22,6 +22,7 @@ import { MemoryRouter } from 'react-router-dom';
 import '@locales';
 import theme from '@theme';
 import { formatEpochToTZ } from '@helpers/dateHelper';
+import { hasActionPermission } from '@helpers/permissions';
 import SettingsTable from '@components/interface/Settings/SettingsTable';
 import SettingsFormModal from '@components/interface/Settings/SettingsFormModal';
 import * as participantService from '@services/participant';
@@ -31,7 +32,11 @@ import FeeEngineSetting from '../pages/FeeEngineSetting';
 jest.mock('@services/participant', () => ({
   getParticipantCurrencyList: jest.fn()
 }));
+jest.mock('@helpers/permissions', () => ({
+  hasActionPermission: jest.fn(() => true)
+}));
 beforeEach(() => {
+  jest.mocked(hasActionPermission).mockReturnValue(true);
   jest
     .mocked(participantService.getParticipantCurrencyList)
     .mockReset()
@@ -174,6 +179,76 @@ it('renders grouped settings headers without missing or duplicate key warnings',
 });
 
 describe('Fee Engine Setting UI', () => {
+  it('hides Create Scenario without the dedicated request permission', async () => {
+    jest.mocked(hasActionPermission).mockImplementation(
+      (action) => action !== 'RequestScenarioCreationApproval'
+    );
+    showPage();
+
+    await screen.findByLabelText('Search scenarios');
+    expect(
+      screen.queryByRole('button', { name: 'Create Scenario' })
+    ).toBeNull();
+  });
+
+  it('uses the dedicated deactivation permission for an enabled scenario', async () => {
+    jest.mocked(hasActionPermission).mockImplementation(
+      (action) => action !== 'RequestScenarioDeactivationApproval'
+    );
+    showPage('/reports/fee-engine-setting?scenario=SC-101');
+
+    await screen.findByText('PERSON_TO_PERSON · GNF');
+    expect(
+      screen.queryByRole('button', { name: 'Request Disable' })
+    ).toBeNull();
+  });
+
+  it('hides Create / Assign Fee Policy without its dedicated request permission', async () => {
+    jest.mocked(hasActionPermission).mockImplementation(
+      (action) => action !== 'RequestFeePolicyCreationApproval'
+    );
+    showPage('/reports/fee-engine-setting?scenario=SC-102');
+
+    await screen.findByText('PERSON_TO_PERSON · USD');
+    expect(
+      screen.queryByRole('button', { name: 'Create / Assign Fee Policy' })
+    ).toBeNull();
+  });
+
+  it('hides Request Removal without its dedicated request permission', async () => {
+    jest.mocked(hasActionPermission).mockImplementation(
+      (action) => action !== 'RequestFeePolicyScheduleRemovalApproval'
+    );
+    showPage('/reports/fee-engine-setting?scenario=SC-101');
+
+    await screen.findByText('PERSON_TO_PERSON · GNF');
+    expect(screen.queryByRole('button', { name: 'Request Removal' })).toBeNull();
+  });
+
+  it('shows a toast and skips submission for a duplicate scenario and currency', async () => {
+    const post = scenarioPost();
+    showPage();
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Create Scenario' })
+    );
+    const dialog = screen.getByRole('dialog');
+    await userEvent.type(
+      within(dialog).getByLabelText(/Scenario name/),
+      'PERSON_TO_PERSON'
+    );
+    await userEvent.click(
+      within(dialog).getByRole('button', { name: 'Request for Approval' })
+    );
+
+    expect(
+      await screen.findByText(
+        'A scenario already exists for this name and currency.'
+      )
+    ).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(post).not.toHaveBeenCalled();
+  });
+
   it('filters scenarios and displays matching and empty states', async () => {
     showPage();
     const search = await screen.findByLabelText('Search scenarios');

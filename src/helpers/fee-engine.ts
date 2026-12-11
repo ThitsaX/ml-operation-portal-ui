@@ -11,6 +11,7 @@ import {
   type FeeScenarioApprovalAction,
   type ICurrentFeePolicyResponse,
   type IFeeSchedule,
+  type IFeeSplit,
   type IFeeTier,
   type FeeRecipient
 } from '@typescript/services/fee-engine';
@@ -35,6 +36,79 @@ export const feeCurrencyPrecision = (currency: string): number =>
       }).resolvedOptions().maximumFractionDigits ?? 2);
 
 const validAmount = (value: string) => /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value);
+
+export type FeeTierMinimumValidation =
+  | { key: 'ui.fe_invalid_minimum_value' }
+  | {
+      key: 'ui.fe_minimum_greater_than_previous';
+      values: { tier: number; previousTier: number; value: string };
+    }
+  | {
+      key: 'ui.fe_minimum_less_than_next';
+      values: { tier: number; nextTier: number; value: string };
+    };
+
+export const getFeeTierMinimumValidation = (
+  tiers: IFeeTier[],
+  index: number
+): FeeTierMinimumValidation | undefined => {
+  const minimum = tiers[index]?.min ?? '';
+  if (!validAmount(minimum)) return { key: 'ui.fe_invalid_minimum_value' };
+
+  const value = new Decimal(minimum);
+  const previous = tiers[index - 1];
+  if (previous && validAmount(previous.min)) {
+    const previousValue = new Decimal(previous.min);
+    if (value.lte(previousValue))
+      return {
+        key: 'ui.fe_minimum_greater_than_previous',
+        values: {
+          tier: index + 1,
+          previousTier: index,
+          value: previous.min
+        }
+      };
+  }
+
+  const next = tiers[index + 1];
+  if (next && validAmount(next.min)) {
+    const nextValue = new Decimal(next.min);
+    if (value.gte(nextValue))
+      return {
+        key: 'ui.fe_minimum_less_than_next',
+        values: {
+          tier: index + 1,
+          nextTier: index + 2,
+          value: next.min
+        }
+      };
+  }
+
+  return undefined;
+};
+
+export const getFeeTierValueValidation = (
+  tier: IFeeTier,
+  precision: number
+): string => {
+  if (tier.type === 'PERCENTAGE') {
+    if (
+      !validAmount(tier.value) ||
+      new Decimal(tier.value || 0).lt(0) ||
+      new Decimal(tier.value || 0).gt(100)
+    )
+      return 'ui.fe_invalid_percentage_fee';
+  } else if (!validAmount(tier.value)) return 'ui.fe_invalid_fee';
+  if (
+    tier.type === 'FIXED' &&
+    new Decimal(tier.value).decimalPlaces() > precision
+  )
+    return 'ui.fe_invalid_precision';
+  return '';
+};
+
+export const getFeeSplitValueValidation = (split: IFeeSplit): string =>
+  validAmount(split.value) ? '' : 'ui.fe_invalid_split';
 
 const sum = (values: string[]) =>
   values.reduce((total, value) => total.plus(value), new Decimal(0));
@@ -113,13 +187,15 @@ export const validateFeeTiers = (
     const percentages = tier.splits.filter(
       (item) => item.type === 'PERCENTAGE'
     );
+    if (tier.type === 'PERCENTAGE' && !percentages.length)
+      return 'ui.fe_percentage_split_required';
     if (
       percentages.length &&
       !sum(percentages.map((item) => item.value)).eq(100)
     )
       return 'ui.fe_percent_total';
     if (
-      percentages.length &&
+      percentages.length > 1 &&
       percentages.filter((item) => item.remainder).length !== 1
     )
       return 'ui.fe_remainder_required';
@@ -164,6 +240,9 @@ export const calculateFee = (
   )
     throw new Error('ui.fe_fixed_coverage');
   const remaining = total.minus(fixedTotal);
+  const percentageSplitCount = tier.splits.filter(
+    (item) => item.type === 'PERCENTAGE'
+  ).length;
   const allocations = tier.splits.map((item) => ({
     recipient: item.recipient,
     value:
@@ -174,7 +253,11 @@ export const calculateFee = (
             .div(100)
             .toDecimalPlaces(precision, Decimal.ROUND_DOWN)
   }));
-  const remainder = tier.splits.findIndex((item) => item.remainder);
+  const remainder = tier.splits.findIndex(
+    (item) =>
+      item.remainder ||
+      (percentageSplitCount === 1 && item.type === 'PERCENTAGE')
+  );
   if (remainder >= 0)
     allocations[remainder].value = allocations[remainder].value.plus(
       total.minus(
@@ -350,7 +433,11 @@ export const buildFeePolicyCreationRequest = (
           role: feePolicyCreationRoles[split.recipient],
           type: split.type,
           value: feePolicyApiNumber(split.value),
-          isRemainderRecipient: split.remainder
+          isRemainderRecipient:
+            split.remainder ||
+            (tier.splits.filter((item) => item.type === 'PERCENTAGE').length ===
+              1 &&
+              split.type === 'PERCENTAGE')
         }))
       }))
     },

@@ -16,6 +16,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import '@locales';
 import theme from '@theme';
 import { formatEpochToTZ } from '@helpers/dateHelper';
+import { hasActionPermission } from '@helpers/permissions';
 import * as participantService from '@services/participant';
 import * as ratePolicyService from '@services/rate-policy';
 import RatePolicySetting from '../pages/RatePolicySetting';
@@ -23,7 +24,11 @@ import RatePolicySetting from '../pages/RatePolicySetting';
 jest.mock('@services/participant', () => ({
   getParticipantCurrencyList: jest.fn()
 }));
+jest.mock('@helpers/permissions', () => ({
+  hasActionPermission: jest.fn(() => true)
+}));
 beforeEach(() => {
+  jest.mocked(hasActionPermission).mockReturnValue(true);
   jest
     .mocked(participantService.getParticipantCurrencyList)
     .mockReset()
@@ -90,6 +95,22 @@ const showPage = (path = '/reports/rate-policy-setting') => {
 };
 
 describe('Rate Policy Setting UI', () => {
+  it('hides approval request controls without CreateApprovalRequest permission', async () => {
+    jest.mocked(hasActionPermission).mockReturnValue(false);
+    showPage('/reports/rate-policy-setting?pair=USDGNF');
+
+    await screen.findByText('USDGNF');
+    expect(
+      screen.queryByRole('button', { name: 'Create Rate Policy' })
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Request Disable' })
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Schedule Rate' })
+    ).toBeNull();
+  });
+
   it('filters pairs by policy ID and shows an empty result for an unknown pair', async () => {
     showPage();
     const search = await screen.findByLabelText(
