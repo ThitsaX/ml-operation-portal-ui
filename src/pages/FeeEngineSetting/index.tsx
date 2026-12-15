@@ -243,10 +243,14 @@ const FeeEngineSetting = () => {
               onCancel={() => {
                 if (!pendingSubmission.current) setWizard(false);
               }}
-              onSubmit={(draft) =>
+              onSubmit={(draft, recipientRoles) =>
                 handleFeeEngineChange({
                   action: 'ASSIGN_POLICY',
-                  data: { scenarioId: selectedScenario.id, draft }
+                  data: {
+                    scenarioId: selectedScenario.id,
+                    draft,
+                    recipientRoles
+                  }
                 })
               }
             />

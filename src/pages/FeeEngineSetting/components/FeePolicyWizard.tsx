@@ -22,6 +22,7 @@ import { defaultFeeTiers, validateFeeTiers } from '@helpers/fee-engine';
 import { parseScheduledDateTime } from '@helpers/settings-date';
 import {
   useGetFeePolicyList,
+  useGetFeeRecipientRoleNameList,
   useTemplatizeFeePolicy
 } from '@hooks/services/fee-engine';
 import { type IApiErrorResponse } from '@typescript/services';
@@ -39,7 +40,7 @@ interface FeePolicyWizardProps {
   timezone: string;
   isSaving: boolean;
   onCancel: () => void;
-  onSubmit: (draft: IFeePolicyDraft) => Promise<void>;
+  onSubmit: (draft: IFeePolicyDraft, recipientRoles: string[]) => Promise<void>;
 }
 
 const FeePolicyWizard = ({
@@ -55,14 +56,29 @@ const FeePolicyWizard = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [currentStep, setCurrentStep] = useState(0);
   const [wizardError, setWizardError] = useState('');
+  const recipientRoles = useGetFeeRecipientRoleNameList();
   const [draft, setDraft] = useState<IFeePolicyDraft>({
     source: 'new',
     policyId: '',
     name: '',
-    tiers: defaultFeeTiers(scenario.currency),
+    tiers: [],
     effectiveAt: '',
     timezone
   });
+
+  useEffect(() => {
+    if (
+      draft.source === 'new' &&
+      !draft.tiers.length &&
+      recipientRoles.data?.length
+    ) {
+      setDraft((value) => ({
+        ...value,
+        tiers: defaultFeeTiers(recipientRoles.data)
+      }));
+    }
+  }, [draft.source, draft.tiers.length, recipientRoles.data]);
+
   const isBusy = isSaving || isSubmitting;
   const updateDraft = (changes: Partial<IFeePolicyDraft>) => {
     setDraft((value) => ({ ...value, ...changes }));
@@ -176,7 +192,11 @@ const FeePolicyWizard = ({
       return 'ui.fe_policy_rules_unavailable';
     if (!draft.name.trim()) return 'ui.fe_policy_name_required';
     if (currentStep >= 1) {
-      const message = validateFeeTiers(draft.tiers, scenario.precision);
+      const message = validateFeeTiers(
+        draft.tiers,
+        scenario.precision,
+        recipientRoles.data ?? []
+      );
       if (message) return message;
     }
     if (currentStep >= 2) {
@@ -221,9 +241,9 @@ const FeePolicyWizard = ({
           selectedSourcePolicy={selectedSourcePolicy}
           policyListQuery={policyListQuery}
           sourcePolicyQuery={sourcePolicyQuery}
-          policiesUnavailable={policiesUnavailable}
           validationError={wizardError}
           isBusy={isBusy}
+          recipientRoles={recipientRoles.data ?? []}
           t={t}
           onDraftChange={updateDraft}
         />
@@ -308,7 +328,10 @@ const FeePolicyWizard = ({
           {wizardError && !isInlineError && (
             <Alert status="error" borderRadius="md">
               <AlertIcon />
-              {t(wizardError, { defaultValue: wizardError })}
+              {t(wizardError, {
+                maximum: recipientRoles.data?.length ?? 0,
+                defaultValue: wizardError
+              })}
             </Alert>
           )}
           <Flex justify="space-between" gap={3}>
@@ -354,7 +377,7 @@ const FeePolicyWizard = ({
                 submissionInProgress.current = true;
                 setIsSubmitting(true);
                 try {
-                  await onSubmit(draft);
+                  await onSubmit(draft, recipientRoles.data ?? []);
                 } catch (failure) {
                   setWizardError(
                     failure instanceof Error

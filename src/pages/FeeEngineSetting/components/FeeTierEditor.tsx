@@ -24,11 +24,10 @@ import { useGetRoundingTypeList } from '@hooks/services/rate-policy';
 import { useGetFeeRecipientRoleNameList } from '@hooks/services/fee-engine';
 import {
   defaultFeeTiers,
-  FEE_RECIPIENTS,
+  formatFeeRecipientRoleLabel,
   getFeeSplitValueValidation,
   getFeeTierMinimumValidation,
   getFeeTierValueValidation,
-  mapFeeRecipientRole,
   validateFeeTiers
 } from '@helpers/fee-engine';
 import {
@@ -49,28 +48,29 @@ const FeeTierEditor = ({
   onTiersChange
 }: FeeTierEditorProps) => {
   const { t } = useTranslation();
-  const getRecipientLabel = (recipient: string) =>
-    t(
-      recipient === 'Hub'
-        ? 'ui.fe_hub'
-        : recipient === 'Payee FSP'
-          ? 'ui.fe_payee'
-          : 'ui.fe_payer'
-    );
   const roundingTypes = useGetRoundingTypeList();
   const roundingOptions = (roundingTypes.data ?? []).map((value) => ({
     value,
     label: value
   }));
   const recipientRoles = useGetFeeRecipientRoleNameList();
-  const apiRecipients = (recipientRoles.data ?? [])
-    .map(mapFeeRecipientRole)
-    .filter((value): value is IFeeSplit['recipient'] => value !== null);
-  const recipients = Array.from(new Set([...apiRecipients, ...FEE_RECIPIENTS]));
-  const recipientOptions = recipients.map((value) => ({
-    value,
-    label: getRecipientLabel(value)
+  const recipientLimit = recipientRoles.data?.length ?? 0;
+  const availableRecipientRoles = Array.from(
+    new Set(
+      [
+        ...(recipientRoles.data ?? []),
+        ...tiers.flatMap((tier) => tier.splits.map((split) => split.recipient))
+      ]
+        .map((role) => role.trim())
+        .filter(Boolean)
+    )
+  );
+
+  const recipientOptions = availableRecipientRoles.map((role) => ({
+    value: role,
+    label: formatFeeRecipientRoleLabel(role)
   }));
+
   const normalizeRemainderSelection = (tier: IFeeTier): IFeeTier => {
     const percentageIndexes = tier.splits.reduce<number[]>(
       (indexes, split, splitIndex) =>
@@ -87,10 +87,13 @@ const FeeTierEditor = ({
       }))
     };
   };
+  
   const updateTier = (index: number, changes: Partial<IFeeTier>) =>
     onTiersChange(
       tiers.map((tier, i) =>
-        i === index ? normalizeRemainderSelection({ ...tier, ...changes }) : tier
+        i === index
+          ? normalizeRemainderSelection({ ...tier, ...changes })
+          : tier
       )
     );
   const updateTierSplit = (
@@ -120,7 +123,8 @@ const FeeTierEditor = ({
       {tiers.map((tier, index) => {
         const tierValidationError = validateFeeTiers(
           [tier],
-          scenario.precision
+          scenario.precision,
+          recipientRoles.data ?? []
         );
         const minimumValidation = getFeeTierMinimumValidation(tiers, index);
         const minimumError = minimumValidation
@@ -171,9 +175,7 @@ const FeeTierEditor = ({
               )}
             </Flex>
             <SimpleGrid columns={{ base: 1, md: 2, xl: 4 }} spacing={4}>
-              <FormControl
-                isRequired
-                isInvalid={!!minimumError}>
+              <FormControl isRequired isInvalid={!!minimumError}>
                 <FormLabel htmlFor={`tier-${index}-min`}>
                   {t('ui.fe_minimum')} ({scenario.currency})
                 </FormLabel>
@@ -203,9 +205,7 @@ const FeeTierEditor = ({
                   }
                 />
               </FormControl>
-              <FormControl
-                isRequired
-                isInvalid={!!feeValueError}>
+              <FormControl isRequired isInvalid={!!feeValueError}>
                 <FormLabel htmlFor={`tier-${index}-value`}>
                   {t('ui.fe_fee_value')} (
                   {tier.type === 'FIXED' ? scenario.currency : '%'})
@@ -267,7 +267,10 @@ const FeeTierEditor = ({
                         }
                         value={{
                           value: split.recipient,
-                          label: getRecipientLabel(split.recipient)
+                          label:
+                            recipientOptions.find(
+                              (option) => option.value === split.recipient
+                            )?.label ?? split.recipient
                         }}
                         onChange={(option) =>
                           updateTierSplit(index, splitIndex, {
@@ -375,11 +378,12 @@ const FeeTierEditor = ({
                 alignSelf="start"
                 size="sm"
                 colorScheme="blue"
-                isDisabled={tier.splits.length >= 3}
+                isDisabled={tier.splits.length >= recipientLimit}
                 onClick={(event) => {
                   if (event.detail > 1) return;
-                  const recipient = FEE_RECIPIENTS.find(
+                  const recipient = availableRecipientRoles.find(
                     (value) =>
+                      value.trim() &&
                       !tier.splits.some((item) => item.recipient === value)
                   );
                   if (recipient)
@@ -398,7 +402,7 @@ const FeeTierEditor = ({
                 {t('ui.fe_add_recipient')}
               </Button>
               <Text fontSize="sm" color="gray.600">
-                {t('ui.fe_split_hint')}
+                {t('ui.fe_split_hint', { maximum: recipientLimit })}
               </Text>
               {tierNoticeKey || hasFixedAllocationCoverageWarning ? (
                 <Box
@@ -412,6 +416,7 @@ const FeeTierEditor = ({
                     {tierNoticeKey && (
                       <Text>
                         {t(tierNoticeKey, {
+                          maximum: recipientLimit,
                           defaultValue: tierNoticeKey
                         })}
                       </Text>
@@ -432,7 +437,8 @@ const FeeTierEditor = ({
         colorScheme="blue"
         onClick={(event) => {
           if (event.detail > 1) return;
-          const tier = defaultFeeTiers(scenario.currency)[0];
+          const tier = defaultFeeTiers(recipientRoles.data ?? [])[0];
+          if (!tier) return;
           try {
             tier.min = new Decimal(tiers[tiers.length - 1]?.min || 0)
               .plus(1)

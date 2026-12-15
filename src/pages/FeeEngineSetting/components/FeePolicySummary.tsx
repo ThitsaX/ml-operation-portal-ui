@@ -24,7 +24,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Decimal from 'decimal.js';
-import { calculateFee, FEE_RECIPIENTS } from '@helpers/fee-engine';
+import { calculateFee, formatFeeRecipientRoleLabel } from '@helpers/fee-engine';
 import { getErrorMessage } from '@helpers/errors';
 import {
   useCalculateFeeWithPolicy,
@@ -75,12 +75,15 @@ const FeePolicySummary = ({
   const isAmountValid = isFeeCalculationAmountValid(amount, scenario.precision);
   const isAmountInvalid =
     isAmountTouched && amount.trim() !== '' && !isAmountValid;
-  const getRecipientLabel = (recipient: string) => {
-    if (recipient === 'Hub') return t('ui.fe_hub');
-    if (recipient === 'Payee FSP') return t('ui.fe_payee');
-    if (recipient === 'Payer FSP') return t('ui.fe_payer');
-    return recipient;
-  };
+  const getRecipientLabel = (recipient: string) =>
+    formatFeeRecipientRoleLabel(recipient);
+  const recipientRoles = Array.from(
+    new Set(
+      policy.tiers.flatMap((tier) =>
+        tier.splits.map((split) => split.recipient.trim()).filter(Boolean)
+      )
+    )
+  );
   const handleCalculation = async () => {
     const normalizedAmount = amount.trim();
     setIsAmountTouched(true);
@@ -148,7 +151,7 @@ const FeePolicySummary = ({
                     t('ui.fe_tier'),
                     t('ui.fe_transfer_range'),
                     t('ui.fe_total_fee'),
-                    ...FEE_RECIPIENTS.map(getRecipientLabel)
+                    ...recipientRoles.map(getRecipientLabel)
                   ].map((label) => (
                     <Th key={label}>{label}</Th>
                   ))}
@@ -178,7 +181,7 @@ const FeePolicySummary = ({
                           {tier.rounding}
                         </Text>
                       </Td>
-                      {FEE_RECIPIENTS.map((recipient) => {
+                      {recipientRoles.map((recipient) => {
                         const split = tier.splits.find(
                           (item) => item.recipient === recipient
                         );
@@ -289,18 +292,9 @@ const FeePolicySummary = ({
                         typeof split === 'object' && split !== null
                           ? split.currency
                           : undefined;
-                      const normalizedRecipient =
-                        recipient === 'HUB' || recipient === 'Hub'
-                          ? 'Hub'
-                          : recipient === 'PAYEE_FSP' || recipient === 'Payee'
-                            ? 'Payee FSP'
-                            : recipient === 'PAYER_FSP' || recipient === 'Payer'
-                              ? 'Payer FSP'
-                              : recipient;
                       return (
                         <Text key={recipient} fontSize="sm">
-                          {getRecipientLabel(normalizedRecipient)}:{' '}
-                          {splitAmount}{' '}
+                          {getRecipientLabel(recipient)}: {splitAmount}{' '}
                           {currency ??
                             apiCalculationResult.feeCurrency ??
                             scenario.currency}

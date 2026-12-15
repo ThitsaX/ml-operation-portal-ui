@@ -6,18 +6,29 @@ import {
   type IFeePolicyDraft,
   type IFeeScenario,
   type IRequestFeePolicyCreationApproval,
-  type FeePolicyCreationSplitRole,
   type FeeEngineApprovalAction,
   type FeeScenarioApprovalAction,
   type ICurrentFeePolicyResponse,
   type IFeeSchedule,
   type IFeeSplit,
-  type IFeeTier,
-  type FeeRecipient
+  type IFeeTier
 } from '@typescript/services/fee-engine';
 import { type RateRounding } from '@typescript/services/rate-policy';
 
-export const FEE_RECIPIENTS: FeeRecipient[] = ['Hub', 'Payee FSP', 'Payer FSP'];
+export const formatFeeRecipientRoleLabel = (role: string): string => {
+  const normalizedRole = role
+    .trim()
+    .replace(/Catalyst$/i, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return normalizedRole
+    .split(' ')
+    .filter(Boolean)
+    .map((word) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`)
+    .join(' ');
+};
 
 const roundingModes: Record<RateRounding, Decimal.Rounding> = {
   DOWN: Decimal.ROUND_DOWN,
@@ -113,40 +124,56 @@ export const getFeeSplitValueValidation = (split: IFeeSplit): string =>
 const sum = (values: string[]) =>
   values.reduce((total, value) => total.plus(value), new Decimal(0));
 
-export const defaultFeeTiers = (currency: string): IFeeTier[] => {
-  const tier = (
-    min: string,
-    type: 'FIXED' | 'PERCENTAGE',
-    value: string
-  ): IFeeTier => ({
-    min,
-    type,
-    value,
-    rounding: 'DOWN',
-    splits: [
-      { recipient: 'Hub', type: 'PERCENTAGE', value: '20', remainder: false },
-      {
-        recipient: 'Payee FSP',
+export const defaultFeeTiers = (recipientRoles: string[]): IFeeTier[] => {
+  const roles = Array.from(
+    new Set(recipientRoles.map((role) => role.trim()).filter(Boolean))
+  );
+  if (!roles.length) return [];
+
+  // Keep the standard roles in their established display order, then include
+  // every additional backend role returned by the API.
+  const preferredRoles = ['scheme', 'payee', 'payer']
+    .map((fragment) =>
+      roles.find((role) => role.toLowerCase().includes(fragment))
+    )
+    .filter((role): role is string => !!role);
+  const defaultRoles = Array.from(new Set([...preferredRoles, ...roles]));
+  const basePercentage = new Decimal(100)
+    .div(defaultRoles.length)
+    .toDecimalPlaces(0, Decimal.ROUND_DOWN);
+  const values = defaultRoles.map((_, index) =>
+    index === defaultRoles.length - 1
+      ? new Decimal(100)
+          .minus(basePercentage.times(defaultRoles.length - 1))
+          .toFixed(0)
+      : basePercentage.toFixed(0)
+  );
+  return [
+    {
+      min: '0',
+      type: 'PERCENTAGE',
+      value: '1',
+      rounding: 'DOWN',
+      splits: defaultRoles.map((recipient, index) => ({
+        recipient,
         type: 'PERCENTAGE',
-        value: '30',
-        remainder: false
-      },
-      {
-        recipient: 'Payer FSP',
-        type: 'PERCENTAGE',
-        value: '50',
-        remainder: true
-      }
-    ]
-  });
-  return [tier('0', 'PERCENTAGE', '1')];
+        value: values[index],
+        remainder: index === defaultRoles.length - 1
+      }))
+    }
+  ];
 };
 
 export const validateFeeTiers = (
   tiers: IFeeTier[],
-  precision: number
+  precision: number,
+  recipientRoles: string[]
 ): string => {
   if (!tiers.length) return 'ui.fe_tier_required';
+  const maximumRecipients = recipientRoles.length;
+  const allowedRecipients = recipientRoles
+    ? new Set(recipientRoles.map((role) => role.trim()).filter(Boolean))
+    : undefined;
   let previous = new Decimal(-1);
   for (const tier of tiers) {
     if (
@@ -168,10 +195,15 @@ export const validateFeeTiers = (
       return 'ui.fe_invalid_precision';
     if (
       !tier.splits.length ||
-      tier.splits.length > 3 ||
+      tier.splits.length > maximumRecipients ||
       new Set(tier.splits.map((item) => item.recipient)).size !==
         tier.splits.length ||
-      tier.splits.some((item) => !FEE_RECIPIENTS.includes(item.recipient))
+      tier.splits.some(
+        (item) =>
+          !item.recipient ||
+          !item.recipient.trim() ||
+          (!!allowedRecipients && !allowedRecipients.has(item.recipient.trim()))
+      )
     )
       return 'ui.fe_invalid_recipients';
     if (tier.splits.some((item) => !validAmount(item.value)))
@@ -217,7 +249,18 @@ export const calculateFee = (
 ) => {
   if (!validAmount(amount) || new Decimal(amount).decimalPlaces() > precision)
     throw new Error('ui.fe_invalid_amount');
-  const validation = validateFeeTiers(policy.tiers, precision);
+  const policyRecipients = Array.from(
+    new Set(
+      policy.tiers.flatMap((tier) =>
+        tier.splits.map((split) => split.recipient.trim()).filter(Boolean)
+      )
+    )
+  );
+  const validation = validateFeeTiers(
+    policy.tiers,
+    precision,
+    policyRecipients
+  );
   if (validation) throw new Error(validation);
   const tier = [...policy.tiers]
     .reverse()
@@ -269,7 +312,13 @@ export const calculateFee = (
     );
   return {
     total: total.toFixed(precision),
-    splits: FEE_RECIPIENTS.map((recipient) => ({
+    splits: Array.from(
+      new Set(
+        policy.tiers.flatMap((item) =>
+          item.splits.map((split) => split.recipient)
+        )
+      )
+    ).map((recipient) => ({
       recipient,
       value: (
         allocations.find((item) => item.recipient === recipient)?.value ??
@@ -298,29 +347,6 @@ export const feeScheduleState = (
   return current?.id === schedule.id ? 'Current' : 'Previous';
 };
 
-const feeSplitRecipients: Record<
-  ICurrentFeePolicyResponse['formulaSet']['formulas'][number]['feeSplitSet']['splits'][number]['role'],
-  FeeRecipient
-> = {
-  Hub: 'Hub',
-  HUB: 'Hub',
-  SchemeFeeCatalyst: 'Hub',
-  schemeFeeCatalyst: 'Hub',
-  Payer: 'Payer FSP',
-  PAYER: 'Payer FSP',
-  PAYER_FSP: 'Payer FSP',
-  PayerFeeCatalyst: 'Payer FSP',
-  payerFeeCatalyst: 'Payer FSP',
-  Payee: 'Payee FSP',
-  PAYEE: 'Payee FSP',
-  PAYEE_FSP: 'Payee FSP',
-  PayeeFeeCatalyst: 'Payee FSP',
-  payeeFeeCatalyst: 'Payee FSP'
-};
-
-export const mapFeeRecipientRole = (role: string): FeeRecipient | null =>
-  feeSplitRecipients[role as keyof typeof feeSplitRecipients] ?? null;
-
 export const parseCurrentFeePolicy = (
   policy: ICurrentFeePolicyResponse | null
 ): IFeePolicy | null => {
@@ -344,7 +370,7 @@ export const parseCurrentFeePolicy = (
           value: String(formula.value),
           rounding: formula.rounding,
           splits: formula.feeSplitSet.splits.map((split) => {
-            const recipient = feeSplitRecipients[split.role];
+            const recipient = split.role.trim();
             if (!recipient) throw new Error('ui.fe_load_failed');
             return {
               recipient,
@@ -396,13 +422,6 @@ export const getFeeEngineApprovalAction = (
   return null;
 };
 
-const feePolicyCreationRoles: Record<FeeRecipient, FeePolicyCreationSplitRole> =
-  {
-    Hub: 'schemeFeeCatalyst',
-    'Payee FSP': 'payeeFeeCatalyst',
-    'Payer FSP': 'payerFeeCatalyst'
-  };
-
 const feePolicyApiNumber = (value: string): number => {
   const decimal = new Decimal(value);
   const number = decimal.toNumber();
@@ -414,10 +433,15 @@ const feePolicyApiNumber = (value: string): number => {
 export const buildFeePolicyCreationRequest = (
   scenario: IFeeScenario,
   draft: IFeePolicyDraft,
-  effectiveAt: string
+  effectiveAt: string,
+  recipientRoles: string[]
 ): IRequestFeePolicyCreationApproval => {
   if (!draft.name.trim()) throw new Error('ui.fe_policy_name_required');
-  const validation = validateFeeTiers(draft.tiers, scenario.precision);
+  const validation = validateFeeTiers(
+    draft.tiers,
+    scenario.precision,
+    recipientRoles
+  );
   if (validation) throw new Error(validation);
   return {
     scenarioId: scenario.id,
@@ -433,7 +457,7 @@ export const buildFeePolicyCreationRequest = (
         value: feePolicyApiNumber(tier.value),
         rounding: tier.rounding,
         splitSetInfoList: tier.splits.map((split) => ({
-          role: feePolicyCreationRoles[split.recipient],
+          role: split.recipient,
           type: split.type,
           value: feePolicyApiNumber(split.value),
           isRemainderRecipient:

@@ -35,9 +35,9 @@ interface FeePolicySourceStepProps {
   selectedSourcePolicy?: IFeePolicyListItem;
   policyListQuery: FeePolicyListQuery;
   sourcePolicyQuery: FeePolicyTemplateQuery;
-  policiesUnavailable: boolean;
   validationError: string;
   isBusy: boolean;
+  recipientRoles: string[];
   t: TFunction;
   onDraftChange: (changes: Partial<IFeePolicyDraft>) => void;
 }
@@ -50,9 +50,9 @@ const FeePolicySourceStep = ({
   selectedSourcePolicy,
   policyListQuery,
   sourcePolicyQuery,
-  policiesUnavailable,
   validationError,
   isBusy,
+  recipientRoles,
   t,
   onDraftChange
 }: FeePolicySourceStepProps) => (
@@ -80,7 +80,10 @@ const FeePolicySourceStep = ({
               source,
               policyId: '',
               name: '',
-              tiers: source === 'new' ? defaultFeeTiers(scenario.currency) : []
+              tiers:
+                source === 'new'
+                  ? defaultFeeTiers(recipientRoles)
+                  : []
             })
           }>
           {policySourceLabels[source]}
