@@ -214,9 +214,16 @@ const ApprovalRequestsTable = ({
             <Tbody>
               {isLoading ? (
                 <Tr>
-                  <Td colSpan={columns.length} py={10}>
+                  <Td colSpan={columns.length} py={12}>
                     <Center>
-                      <Spinner color="primary" />
+                      <VStack spacing={3}>
+                        <Spinner color="blue.500" />
+                        <Text fontSize="sm" color="gray.600">
+                          {category === 'fee'
+                            ? 'Loading fee engine approvals...'
+                            : 'Loading rate policy approvals...'}
+                        </Text>
+                      </VStack>
                     </Center>
                   </Td>
                 </Tr>

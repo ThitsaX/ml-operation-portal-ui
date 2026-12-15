@@ -99,6 +99,7 @@ const FeeEngineSetting = () => {
   const {
     data: fetchedData,
     isLoading,
+    isFetching,
     isError,
     error
   } = useGetFeeEngineData();
@@ -263,7 +264,9 @@ const FeeEngineSetting = () => {
               }}
               onAssign={() => setWizard(true)}
               canRequestFeePolicyCreation={canRequestFeePolicyCreation}
-              canRequestFeePolicyScheduleRemoval={canRequestFeePolicyScheduleRemoval}
+              canRequestFeePolicyScheduleRemoval={
+                canRequestFeePolicyScheduleRemoval
+              }
               canRequestScenarioActivation={canRequestScenarioActivation}
               canRequestScenarioDeactivation={canRequestScenarioDeactivation}
               onStatus={() => setModal('status')}
@@ -426,6 +429,8 @@ const FeeEngineSetting = () => {
               defaultPageSize={10}
               rows={filteredScenarios}
               emptyText={t('ui.fe_no_scenarios')}
+              isLoading={isLoading || isFetching}
+              loadingText={t('ui.fe_loading_scenarios')}
               renderRow={(item) => (
                 <Tr key={item.id}>
                   <Td>
@@ -498,7 +503,14 @@ const FeeEngineSetting = () => {
                   }
                 });
             } catch (error) {
+              const isStaleScheduleRemoval =
+                modal === 'remove' &&
+                error instanceof Error &&
+                error.message === 'ui.fe_future_removal_only';
+              if (isStaleScheduleRemoval) setModal(null);
               toast({
+                title: t('ui.error'),
+                position: 'top',
                 description:
                   error instanceof Error
                     ? t(error.message, {

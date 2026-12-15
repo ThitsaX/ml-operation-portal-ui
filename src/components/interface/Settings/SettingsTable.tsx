@@ -2,10 +2,13 @@
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import {
   Box,
+  Center,
   HStack,
   Icon,
+  Spinner,
   Table,
   TableContainer,
+  Text,
   Tbody,
   Td,
   Th,
@@ -34,6 +37,8 @@ interface Props<T extends object> {
   resetPageKey?: string;
   sortBy?: SortingRule<T>[];
   onSortChange?: (sortBy: SortingRule<T>[]) => void;
+  isLoading?: boolean;
+  loadingText?: string;
 }
 
 const SettingsTable = <T extends object>({
@@ -45,7 +50,9 @@ const SettingsTable = <T extends object>({
   defaultPageSize = 5,
   resetPageKey,
   sortBy,
-  onSortChange
+  onSortChange,
+  isLoading = false,
+  loadingText = 'Loading...'
 }: Props<T>) => {
   const [page, setPage] = useState(0);
   const [selectedPageSize, setPageSize] = useState(defaultPageSize);
@@ -75,8 +82,24 @@ const SettingsTable = <T extends object>({
   const pageSize = fixedPageSize ?? selectedPageSize;
   const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, totalPages - 1);
-  const goToPage = (value: number) =>
-    setPage(Math.max(0, Math.min(value, totalPages - 1)));
+  const handleGotoPage = (pageIndex: number) => {
+    setPage(Math.max(0, Math.min(pageIndex, totalPages - 1)));
+  };
+
+  const handlePageValidation = (value: string) => {
+    if (!/^\d+$/.test(value)) return;
+    handleGotoPage(Number(value) - 1);
+  };
+
+  const handlePageSizeChange = (value: string) => {
+    if (fixedPageSize !== undefined) return;
+
+    const nextPageSize = Number(value);
+    if (!Number.isFinite(nextPageSize) || nextPageSize <= 0) return;
+
+    setPageSize(nextPageSize);
+    setPage(0);
+  };
 
   return (
     <Box borderWidth="1px" borderColor="gray.100" borderRadius="lg" w="full">
@@ -159,7 +182,20 @@ const SettingsTable = <T extends object>({
             })}
           </Thead>
           <Tbody>
-            {rows.length ? (
+            {isLoading ? (
+              <Tr>
+                <Td colSpan={columns.length} py={12}>
+                  <Center>
+                    <VStack spacing={3}>
+                      <Spinner color="blue.500" />
+                      <Text fontSize="sm" color="gray.600">
+                        {loadingText}
+                      </Text>
+                    </VStack>
+                  </Center>
+                </Td>
+              </Tr>
+            ) : rows.length ? (
               table.rows
                 .slice(currentPage * pageSize, (currentPage + 1) * pageSize)
                 .map((row) => renderRow(row.original))
@@ -184,22 +220,13 @@ const SettingsTable = <T extends object>({
           canPreviousPage={currentPage > 0}
           canNextPage={currentPage < totalPages - 1}
           pageNumber={String(currentPage + 1)}
-          isLoading={false}
-          onGotoPage={goToPage}
-          onPreviousPage={() => goToPage(currentPage - 1)}
-          onNextPage={() => goToPage(currentPage + 1)}
-          onPageValidation={(value) => {
-            if (/^\d+$/.test(value)) goToPage(Number(value) - 1);
-          }}
+          isLoading={isLoading}
+          onGotoPage={handleGotoPage}
+          onPreviousPage={() => handleGotoPage(currentPage - 1)}
+          onNextPage={() => handleGotoPage(currentPage + 1)}
+          onPageValidation={handlePageValidation}
           pageSize={fixedPageSize === undefined ? String(pageSize) : undefined}
-          onPageSizeChange={
-            fixedPageSize === undefined
-              ? (value) => {
-                  setPageSize(Number(value));
-                  setPage(0);
-                }
-              : undefined
-          }
+          onPageSizeChange={handlePageSizeChange}
         />
       </Box>
     </Box>
