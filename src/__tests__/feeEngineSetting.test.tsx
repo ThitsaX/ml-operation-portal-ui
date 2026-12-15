@@ -102,7 +102,7 @@ jest.mock('@helpers/api', () => {
             ? null
             : uri ===
                 '/secured/catalyst/getSchemeLevelSplitParticipantRoleNameList'
-              ? ['SchemeFeeCatalyst', 'PayeeFeeCatalyst', 'PayerFeeCatalyst']
+              ? ['schemeFeeCatalyst', 'payeeFeeCatalyst', 'payerFeeCatalyst']
               : jest.requireActual<typeof import('./fixtures/fee-engine')>(
                   './fixtures/fee-engine'
                 ).feeScenarioResponse
@@ -180,9 +180,11 @@ it('renders grouped settings headers without missing or duplicate key warnings',
 
 describe('Fee Engine Setting UI', () => {
   it('hides Create Scenario without the dedicated request permission', async () => {
-    jest.mocked(hasActionPermission).mockImplementation(
-      (action) => action !== 'RequestScenarioCreationApproval'
-    );
+    jest
+      .mocked(hasActionPermission)
+      .mockImplementation(
+        (action) => action !== 'RequestScenarioCreationApproval'
+      );
     showPage();
 
     await screen.findByLabelText('Search scenarios');
@@ -192,9 +194,11 @@ describe('Fee Engine Setting UI', () => {
   });
 
   it('uses the dedicated deactivation permission for an enabled scenario', async () => {
-    jest.mocked(hasActionPermission).mockImplementation(
-      (action) => action !== 'RequestScenarioDeactivationApproval'
-    );
+    jest
+      .mocked(hasActionPermission)
+      .mockImplementation(
+        (action) => action !== 'RequestScenarioDeactivationApproval'
+      );
     showPage('/reports/fee-engine-setting?scenario=SC-101');
 
     await screen.findByText('PERSON_TO_PERSON · GNF');
@@ -204,9 +208,11 @@ describe('Fee Engine Setting UI', () => {
   });
 
   it('hides Create / Assign Fee Policy without its dedicated request permission', async () => {
-    jest.mocked(hasActionPermission).mockImplementation(
-      (action) => action !== 'RequestFeePolicyCreationApproval'
-    );
+    jest
+      .mocked(hasActionPermission)
+      .mockImplementation(
+        (action) => action !== 'RequestFeePolicyCreationApproval'
+      );
     showPage('/reports/fee-engine-setting?scenario=SC-102');
 
     await screen.findByText('PERSON_TO_PERSON · USD');
@@ -216,13 +222,17 @@ describe('Fee Engine Setting UI', () => {
   });
 
   it('hides Request Removal without its dedicated request permission', async () => {
-    jest.mocked(hasActionPermission).mockImplementation(
-      (action) => action !== 'RequestFeePolicyScheduleRemovalApproval'
-    );
+    jest
+      .mocked(hasActionPermission)
+      .mockImplementation(
+        (action) => action !== 'RequestFeePolicyScheduleRemovalApproval'
+      );
     showPage('/reports/fee-engine-setting?scenario=SC-101');
 
     await screen.findByText('PERSON_TO_PERSON · GNF');
-    expect(screen.queryByRole('button', { name: 'Request Removal' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Request Removal' })
+    ).toBeNull();
   });
 
   it('shows a toast and skips submission for a duplicate scenario and currency', async () => {
@@ -410,19 +420,19 @@ describe('Fee Engine Setting UI', () => {
               value: 1,
               splitSetInfoList: [
                 {
-                  role: 'SchemeFeeCatalyst',
+                  role: 'schemeFeeCatalyst',
                   type: 'PERCENTAGE',
                   value: 20,
                   isRemainderRecipient: false
                 },
                 {
-                  role: 'PayeeFeeCatalyst',
+                  role: 'payeeFeeCatalyst',
                   type: 'PERCENTAGE',
                   value: 30,
                   isRemainderRecipient: false
                 },
                 {
-                  role: 'PayerFeeCatalyst',
+                  role: 'payerFeeCatalyst',
                   type: 'PERCENTAGE',
                   value: 50,
                   isRemainderRecipient: true

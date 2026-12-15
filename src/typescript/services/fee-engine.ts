@@ -203,6 +203,9 @@ export interface ICurrentFeePolicyResponse {
             | 'PAYEE'
             | 'PAYER_FSP'
             | 'PAYEE_FSP'
+            | 'payerFeeCatalyst'
+            | 'payeeFeeCatalyst'
+            | 'schemeFeeCatalyst'
             | 'PayerFeeCatalyst'
             | 'PayeeFeeCatalyst'
             | 'SchemeFeeCatalyst';
@@ -256,9 +259,9 @@ export interface IProcessFeeScenarioApproval {
 }
 
 export type FeePolicyCreationSplitRole =
-  | 'PayerFeeCatalyst'
-  | 'PayeeFeeCatalyst'
-  | 'SchemeFeeCatalyst';
+  | 'payerFeeCatalyst'
+  | 'payeeFeeCatalyst'
+  | 'schemeFeeCatalyst';
 
 export interface IRequestFeePolicyCreationApproval {
   scenarioId: string;

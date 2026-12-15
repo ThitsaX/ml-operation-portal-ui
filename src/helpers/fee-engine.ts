@@ -305,14 +305,17 @@ const feeSplitRecipients: Record<
   Hub: 'Hub',
   HUB: 'Hub',
   SchemeFeeCatalyst: 'Hub',
+  schemeFeeCatalyst: 'Hub',
   Payer: 'Payer FSP',
   PAYER: 'Payer FSP',
   PAYER_FSP: 'Payer FSP',
   PayerFeeCatalyst: 'Payer FSP',
+  payerFeeCatalyst: 'Payer FSP',
   Payee: 'Payee FSP',
   PAYEE: 'Payee FSP',
   PAYEE_FSP: 'Payee FSP',
-  PayeeFeeCatalyst: 'Payee FSP'
+  PayeeFeeCatalyst: 'Payee FSP',
+  payeeFeeCatalyst: 'Payee FSP'
 };
 
 export const mapFeeRecipientRole = (role: string): FeeRecipient | null =>
@@ -395,9 +398,9 @@ export const getFeeEngineApprovalAction = (
 
 const feePolicyCreationRoles: Record<FeeRecipient, FeePolicyCreationSplitRole> =
   {
-    Hub: 'SchemeFeeCatalyst',
-    'Payee FSP': 'PayeeFeeCatalyst',
-    'Payer FSP': 'PayerFeeCatalyst'
+    Hub: 'schemeFeeCatalyst',
+    'Payee FSP': 'payeeFeeCatalyst',
+    'Payer FSP': 'payerFeeCatalyst'
   };
 
 const feePolicyApiNumber = (value: string): number => {
