@@ -635,7 +635,7 @@ const requestPolicyCreation = (
   change: Extract<FeeEngineChange, { action: 'ASSIGN_POLICY' }>,
   scenario: IFeeScenario
 ) => {
-  const { draft } = change.data;
+  const { draft, recipientRoles } = change.data;
   const data = previewData;
   if (!draft.name.trim()) throw new Error('ui.fe_policy_name_required');
   const source = data.policies.find((item) => item.id === draft.policyId);
@@ -645,7 +645,7 @@ const requestPolicyCreation = (
   )
     throw new Error('ui.fe_select_policy');
   const tiers = draft.source === 'existing' ? source!.tiers : draft.tiers;
-  const error = validateFeeTiers(tiers, scenario.precision);
+  const error = validateFeeTiers(tiers, scenario.precision, recipientRoles);
   if (error) throw new Error(error);
   const effectiveAtEpoch = scheduledDateTimeToEpoch(
     draft.effectiveAt,
@@ -684,7 +684,12 @@ const requestPolicyCreation = (
       effectiveAt: effectiveAtEpoch
     });
   return requestFeePolicyCreationApproval(
-    buildFeePolicyCreationRequest(scenario, draft, effectiveAtEpoch)
+    buildFeePolicyCreationRequest(
+      scenario,
+      draft,
+      effectiveAtEpoch,
+      recipientRoles
+    )
   );
 };
 

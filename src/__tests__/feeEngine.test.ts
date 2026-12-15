@@ -15,6 +15,7 @@ import {
   calculateFee,
   buildFeePolicyCreationRequest,
   defaultFeeTiers,
+  formatFeeRecipientRoleLabel,
   getFeeSplitValueValidation,
   getFeeTierMinimumValidation,
   getFeeTierValueValidation,
@@ -26,6 +27,60 @@ import {
   type IFeeTier,
   type IFeePolicyDraft
 } from '@typescript/services/fee-engine';
+
+const feeRecipientRoles = [
+  'schemeFeeCatalyst',
+  'payeeFeeCatalyst',
+  'payerFeeCatalyst'
+];
+const defaultTiers = () => defaultFeeTiers(feeRecipientRoles);
+
+it('creates equal starter percentages for every backend recipient role', () => {
+  const tiers = defaultFeeTiers([...feeRecipientRoles, 'merchantFeeCatalyst']);
+
+  expect(tiers[0].splits).toEqual([
+    {
+      recipient: 'schemeFeeCatalyst',
+      type: 'PERCENTAGE',
+      value: '25',
+      remainder: false
+    },
+    {
+      recipient: 'payeeFeeCatalyst',
+      type: 'PERCENTAGE',
+      value: '25',
+      remainder: false
+    },
+    {
+      recipient: 'payerFeeCatalyst',
+      type: 'PERCENTAGE',
+      value: '25',
+      remainder: false
+    },
+    {
+      recipient: 'merchantFeeCatalyst',
+      type: 'PERCENTAGE',
+      value: '25',
+      remainder: true
+    }
+  ]);
+});
+
+it('uses whole-number starter percentages and assigns the remainder to the last role', () => {
+  const tiers = defaultFeeTiers(feeRecipientRoles);
+
+  expect(tiers[0].splits.map((split) => split.value)).toEqual([
+    '33',
+    '33',
+    '34'
+  ]);
+});
+
+it('uses readable fee role labels for recipient selectors', () => {
+  expect(formatFeeRecipientRoleLabel('schemeFeeCatalyst')).toBe('Scheme Fee');
+  expect(formatFeeRecipientRoleLabel('payeeFeeCatalyst')).toBe('Payee Fee');
+  expect(formatFeeRecipientRoleLabel('payerFeeCatalyst')).toBe('Payer Fee');
+});
 
 jest.mock('@helpers/api', () => {
   const get = jest.fn(async (uri: string) => ({
@@ -95,7 +150,7 @@ jest.mock('@helpers/errors', () => ({
 
 describe('fee policy preview calculations', () => {
   it('returns field-level fee and split validation messages', () => {
-    const tier = defaultFeeTiers('USD')[0];
+    const tier = defaultTiers()[0];
 
     expect(
       getFeeTierValueValidation({ ...tier, type: 'PERCENTAGE', value: '-1' }, 2)
@@ -118,7 +173,7 @@ describe('fee policy preview calculations', () => {
   });
 
   it('returns contextual minimum validation messages in display order', () => {
-    const tiers = defaultFeeTiers('USD').concat(defaultFeeTiers('USD'));
+    const tiers = defaultTiers().concat(defaultTiers());
     tiers[0].min = '10';
     tiers[1].min = '10';
 
@@ -138,28 +193,28 @@ describe('fee policy preview calculations', () => {
   });
 
   it('uses the generic starter tier for fee previews', () => {
-    const policy = { tiers: defaultFeeTiers('GNF') };
+    const policy = { tiers: defaultTiers() };
     expect(calculateFee(policy, '1', 2)).toEqual({
       total: '0.01',
       splits: [
-        { recipient: 'Hub', value: '0.00' },
-        { recipient: 'Payee FSP', value: '0.00' },
-        { recipient: 'Payer FSP', value: '0.01' }
+        { recipient: 'schemeFeeCatalyst', value: '0.00' },
+        { recipient: 'payeeFeeCatalyst', value: '0.00' },
+        { recipient: 'payerFeeCatalyst', value: '0.01' }
       ]
     });
     expect(calculateFee(policy, '200000', 2).total).toBe('2000.00');
   });
 
   it('assigns rounding differences to the selected remainder recipient', () => {
-    const tiers = defaultFeeTiers('USD');
+    const tiers = defaultTiers();
     tiers[0].type = 'FIXED';
     tiers[0].value = '0.05';
     expect(calculateFee({ tiers }, '10', 2)).toEqual({
       total: '0.05',
       splits: [
-        { recipient: 'Hub', value: '0.01' },
-        { recipient: 'Payee FSP', value: '0.01' },
-        { recipient: 'Payer FSP', value: '0.03' }
+        { recipient: 'schemeFeeCatalyst', value: '0.01' },
+        { recipient: 'payeeFeeCatalyst', value: '0.01' },
+        { recipient: 'payerFeeCatalyst', value: '0.03' }
       ]
     });
     tiers[0].type = 'PERCENTAGE';
@@ -171,39 +226,78 @@ describe('fee policy preview calculations', () => {
   });
 
   it('checks tier order, currency precision, unique recipients and percentage allocation', () => {
-    const tier = (): IFeeTier => defaultFeeTiers('USD')[0];
-    expect(validateFeeTiers([tier(), tier()], 2)).toBe('ui.fe_invalid_minimum');
-    expect(validateFeeTiers([{ ...tier(), min: '0.001' }], 2)).toBe(
+    const tier = (): IFeeTier => defaultTiers()[0];
+    expect(validateFeeTiers([tier(), tier()], 2, feeRecipientRoles)).toBe(
       'ui.fe_invalid_minimum'
     );
+    expect(
+      validateFeeTiers([{ ...tier(), min: '0.001' }], 2, feeRecipientRoles)
+    ).toBe('ui.fe_invalid_minimum');
     const duplicate = tier();
-    duplicate.splits[1].recipient = 'Hub';
-    expect(validateFeeTiers([duplicate], 2)).toBe('ui.fe_invalid_recipients');
+    duplicate.splits[1].recipient = 'schemeFeeCatalyst';
+    expect(validateFeeTiers([duplicate], 2, feeRecipientRoles)).toBe(
+      'ui.fe_invalid_recipients'
+    );
     const invalid = tier();
     invalid.splits[0].value = '19.99';
-    expect(validateFeeTiers([invalid], 2)).toBe('ui.fe_percent_total');
-    invalid.splits[0].value = '20';
+    expect(validateFeeTiers([invalid], 2, feeRecipientRoles)).toBe(
+      'ui.fe_percent_total'
+    );
+    invalid.splits[0].value = '33';
     invalid.splits[2].remainder = false;
-    expect(validateFeeTiers([invalid], 2)).toBe('ui.fe_remainder_required');
+    expect(validateFeeTiers([invalid], 2, feeRecipientRoles)).toBe(
+      'ui.fe_remainder_required'
+    );
+
+    const dynamicRole = tier();
+    dynamicRole.splits[0].recipient = 'merchantFeeCatalyst';
+    expect(validateFeeTiers([dynamicRole], 2, feeRecipientRoles)).toBe(
+      'ui.fe_invalid_recipients'
+    );
+    expect(
+      validateFeeTiers([dynamicRole], 2, [
+        ...feeRecipientRoles,
+        'merchantFeeCatalyst'
+      ])
+    ).toBe('');
+
+    const fourRecipientTier = tier();
+    fourRecipientTier.splits.push({
+      recipient: 'merchantFeeCatalyst',
+      type: 'PERCENTAGE',
+      value: '0',
+      remainder: false
+    });
+    expect(
+      validateFeeTiers([fourRecipientTier], 2, [
+        ...feeRecipientRoles,
+        'merchantFeeCatalyst'
+      ])
+    ).toBe('');
+    expect(validateFeeTiers([fourRecipientTier], 2, feeRecipientRoles)).toBe(
+      'ui.fe_invalid_recipients'
+    );
   });
 
   it('requires a percentage split for percentage fee tiers', () => {
-    const tier = defaultFeeTiers('USD')[0];
+    const tier = defaultTiers()[0];
     tier.splits = tier.splits.map((split) => ({
       ...split,
       type: 'FIXED',
       remainder: false
     }));
 
-    expect(validateFeeTiers([tier], 2)).toBe('ui.fe_percentage_split_required');
+    expect(validateFeeTiers([tier], 2, feeRecipientRoles)).toBe(
+      'ui.fe_percentage_split_required'
+    );
   });
 
   it('applies percentages after fixed allocations and rejects insufficient fee coverage', () => {
-    const tiers = defaultFeeTiers('USD');
+    const tiers = defaultTiers();
     tiers[0].splits = [
       { recipient: 'Hub', type: 'FIXED', value: '1', remainder: false },
       {
-        recipient: 'Payer FSP',
+        recipient: 'Payer',
         type: 'PERCENTAGE',
         value: '100',
         remainder: true
@@ -211,8 +305,7 @@ describe('fee policy preview calculations', () => {
     ];
     expect(calculateFee({ tiers }, '200', 2).splits).toEqual([
       { recipient: 'Hub', value: '1.00' },
-      { recipient: 'Payee FSP', value: '0.00' },
-      { recipient: 'Payer FSP', value: '1.00' }
+      { recipient: 'Payer', value: '1.00' }
     ]);
     expect(() => calculateFee({ tiers }, '1', 2)).toThrow(
       'ui.fe_fixed_coverage'
@@ -234,23 +327,30 @@ describe('Fee request validation', () => {
       source: 'existing',
       policyId: 'FP-101',
       name: 'P2P GNF Policy v1',
-      tiers: defaultFeeTiers('GNF'),
+      tiers: defaultTiers(),
       effectiveAt: '2099-12-08T15:12:40',
       timezone: 'UTC'
     };
     await expect(
       service.requestFeeEngineChange(
-        { action: 'ASSIGN_POLICY', data: { scenarioId: 'SC-102', draft } },
+        {
+          action: 'ASSIGN_POLICY',
+          data: {
+            scenarioId: 'SC-102',
+            draft,
+            recipientRoles: feeRecipientRoles
+          }
+        },
         'Admin'
       )
     ).rejects.toThrow('ui.fe_select_policy');
     draft.source = 'new';
     draft.policyId = '';
     draft.name = 'P2P USD Policy v1';
-    draft.tiers = defaultFeeTiers('USD');
+    draft.tiers = defaultTiers();
     const change = {
       action: 'ASSIGN_POLICY' as const,
-      data: { scenarioId: 'SC-102', draft }
+      data: { scenarioId: 'SC-102', draft, recipientRoles: feeRecipientRoles }
     };
     await service.requestFeeEngineChange(change, 'Admin');
     expect(
@@ -668,13 +768,13 @@ describe('Current fee policy API', () => {
     ]);
     expect(policy?.tiers[0].splits).toEqual([
       {
-        recipient: 'Payer FSP',
+        recipient: 'Payer',
         type: 'PERCENTAGE',
         value: '10',
         remainder: true
       },
       {
-        recipient: 'Payee FSP',
+        recipient: 'Payee',
         type: 'PERCENTAGE',
         value: '90',
         remainder: false
@@ -736,9 +836,9 @@ describe('Current fee policy API', () => {
           value: '10',
           rounding: 'HALF_UP',
           splits: [
-            { recipient: 'Hub', value: '98', remainder: false },
-            { recipient: 'Payer FSP', value: '1', remainder: true },
-            { recipient: 'Payee FSP', value: '1', remainder: false }
+            { recipient: 'HUB', value: '98', remainder: false },
+            { recipient: 'PAYER', value: '1', remainder: true },
+            { recipient: 'PAYEE', value: '1', remainder: false }
           ]
         }
       ]
@@ -794,8 +894,8 @@ describe('Current fee policy API', () => {
           value: '10',
           rounding: 'HALF_UP',
           splits: [
-            { recipient: 'Hub', value: '98.9', remainder: false },
-            { recipient: 'Payer FSP', value: '1.1', remainder: true }
+            { recipient: 'HUB', value: '98.9', remainder: false },
+            { recipient: 'PAYER_FSP', value: '1.1', remainder: true }
           ]
         }
       ]
@@ -805,7 +905,7 @@ describe('Current fee policy API', () => {
     expect(
       (await service.getCurrentFeePolicy('834751790083002368'))?.tiers[0]
         .splits[1].recipient
-    ).toBe('Payee FSP');
+    ).toBe('PAYEE_FSP');
   });
   it('supports no assigned policy and propagates request errors', async () => {
     get.mockResolvedValueOnce({ data: null });
@@ -908,17 +1008,15 @@ it('calculates the mapped API tiers at inclusive boundaries and preserves remain
   expect(calculateFee(policy, '99.99', 2)).toEqual({
     total: '9.99',
     splits: [
-      { recipient: 'Hub', value: '0.00' },
-      { recipient: 'Payee FSP', value: '8.99' },
-      { recipient: 'Payer FSP', value: '1.00' }
+      { recipient: 'Payer', value: '1.00' },
+      { recipient: 'Payee', value: '8.99' }
     ]
   });
   expect(calculateFee(policy, '100', 2)).toEqual({
     total: '20.00',
     splits: [
-      { recipient: 'Hub', value: '0.00' },
-      { recipient: 'Payee FSP', value: '18.00' },
-      { recipient: 'Payer FSP', value: '2.00' }
+      { recipient: 'Payer', value: '2.00' },
+      { recipient: 'Payee', value: '18.00' }
     ]
   });
   expect(
@@ -928,7 +1026,7 @@ it('calculates the mapped API tiers at inclusive boundaries and preserves remain
   ).toEqual([100, 0]);
 });
 
-it('maps fixed splits and Hub roles and rejects unsupported recipients', () => {
+it('preserves fixed splits and dynamically supplied recipient roles', () => {
   const response = JSON.parse(
     JSON.stringify(currentFeePolicyResponse)
   ) as typeof currentFeePolicyResponse;
@@ -957,7 +1055,7 @@ it('maps fixed splits and Hub roles and rejects unsupported recipients', () => {
     splits: [
       { recipient: 'Hub', type: 'FIXED', value: '0.5', remainder: false },
       {
-        recipient: 'Payer FSP',
+        recipient: 'Payer',
         type: 'PERCENTAGE',
         value: '100',
         remainder: true
@@ -966,9 +1064,9 @@ it('maps fixed splits and Hub roles and rejects unsupported recipients', () => {
   });
   const invalid = {
     ...formula.feeSplitSet.splits[0],
-    role: 'Unknown'
+    role: 'merchantFeeCatalyst'
   } as unknown as (typeof formula.feeSplitSet.splits)[number];
-  expect(() =>
+  expect(
     parseCurrentFeePolicy({
       ...response,
       formulaSet: {
@@ -980,8 +1078,8 @@ it('maps fixed splits and Hub roles and rejects unsupported recipients', () => {
           }
         ]
       }
-    })
-  ).toThrow('ui.fe_load_failed');
+    })?.tiers[0].splits[0].recipient
+  ).toBe('merchantFeeCatalyst');
 });
 
 describe('Fee approval list API', () => {
@@ -1254,13 +1352,13 @@ describe('Fee policy creation draft mapping', () => {
         rounding: 'DOWN',
         splits: [
           {
-            recipient: 'Payer FSP',
+            recipient: 'payerFeeCatalyst',
             type: 'PERCENTAGE',
             value: '50',
             remainder: true
           },
           {
-            recipient: 'Hub',
+            recipient: 'schemeFeeCatalyst',
             type: 'PERCENTAGE',
             value: '50',
             remainder: false
@@ -1274,12 +1372,17 @@ describe('Fee policy creation draft mapping', () => {
         rounding: 'DOWN',
         splits: [
           {
-            recipient: 'Payer FSP',
+            recipient: 'payerFeeCatalyst',
             type: 'FIXED',
             value: '5',
             remainder: false
           },
-          { recipient: 'Hub', type: 'FIXED', value: '5', remainder: false }
+          {
+            recipient: 'schemeFeeCatalyst',
+            type: 'FIXED',
+            value: '5',
+            remainder: false
+          }
         ]
       }
     ]
@@ -1288,7 +1391,8 @@ describe('Fee policy creation draft mapping', () => {
     const payload = buildFeePolicyCreationRequest(
       scenario,
       draft,
-      '1796494273'
+      '1796494273',
+      feeRecipientRoles
     );
     expect(payload).toEqual({
       scenarioId: '917167803440877568',
@@ -1351,20 +1455,23 @@ describe('Fee policy creation draft mapping', () => {
       buildFeePolicyCreationRequest(
         scenario,
         { ...draft, source: 'template', policyId: 'SOURCE' },
-        '1796494273'
+        '1796494273',
+        feeRecipientRoles
       ).policyInfo.name
     ).toBe(draft.name);
     expect(
       buildFeePolicyCreationRequest(
         scenario,
         { ...draft, source: 'existing', policyId: 'SOURCE' },
-        '1796494273'
+        '1796494273',
+        feeRecipientRoles
       ).policyInfo
     ).toEqual(
       buildFeePolicyCreationRequest(
         scenario,
         { ...draft, source: 'template', policyId: 'SOURCE' },
-        '1796494273'
+        '1796494273',
+        feeRecipientRoles
       ).policyInfo
     );
   });
@@ -1372,14 +1479,20 @@ describe('Fee policy creation draft mapping', () => {
     const tiers = JSON.parse(JSON.stringify(draft.tiers)) as IFeeTier[];
     tiers[1].splits[0].remainder = true;
     expect(() =>
-      buildFeePolicyCreationRequest(scenario, { ...draft, tiers }, '1796494273')
+      buildFeePolicyCreationRequest(
+        scenario,
+        { ...draft, tiers },
+        '1796494273',
+        feeRecipientRoles
+      )
     ).toThrow('ui.fe_invalid_fixed_split');
     const unsafe = [{ ...draft.tiers[0], min: '9007199254740993' }];
     expect(() =>
       buildFeePolicyCreationRequest(
         scenario,
         { ...draft, tiers: unsafe },
-        '1796494273'
+        '1796494273',
+        feeRecipientRoles
       )
     ).toThrow('ui.fe_api_number_precision');
   });
@@ -1406,11 +1519,12 @@ it('propagates policy creation API errors using the portal error format', async 
       source: 'new',
       policyId: '',
       name: 'Policy',
-      tiers: defaultFeeTiers('MMK'),
+      tiers: defaultTiers(),
       effectiveAt: '2099-12-08T15:12:40',
       timezone: 'Asia/Rangoon'
     },
-    '1796494273'
+    '1796494273',
+    feeRecipientRoles
   );
   await expect(
     service.requestFeePolicyCreationApproval(payload)
@@ -1610,13 +1724,13 @@ describe('Selected fee policy API', () => {
     ]);
     expect(policy.tiers[0].splits).toEqual([
       {
-        recipient: 'Payer FSP',
+        recipient: 'Payer',
         type: 'PERCENTAGE',
         value: '10',
         remainder: true
       },
       {
-        recipient: 'Payee FSP',
+        recipient: 'Payee',
         type: 'PERCENTAGE',
         value: '90',
         remainder: false

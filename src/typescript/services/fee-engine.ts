@@ -5,7 +5,12 @@ import { type RateRounding } from './rate-policy';
 
 export type FeeType = 'FIXED' | 'PERCENTAGE';
 
-export type FeeRecipient = 'Hub' | 'Payee FSP' | 'Payer FSP';
+/**
+ * Fee recipient role codes are supplied by the backend role-list endpoint.
+ * Keep the value opaque so newly configured roles do not require a frontend
+ * release before they can be selected and submitted.
+ */
+export type FeeRecipient = string;
 
 export interface IFeeSplit {
   recipient: FeeRecipient;
@@ -92,7 +97,11 @@ export type FeeEngineChange =
     }
   | {
       action: 'ASSIGN_POLICY';
-      data: { scenarioId: string; draft: IFeePolicyDraft };
+      data: {
+        scenarioId: string;
+        draft: IFeePolicyDraft;
+        recipientRoles: string[];
+      };
     }
   | {
       action: 'SET_SCENARIO_STATUS';
@@ -194,21 +203,7 @@ export interface ICurrentFeePolicyResponse {
         id: string;
         splits: {
           id: string;
-          role:
-            | 'Hub'
-            | 'Payer'
-            | 'Payee'
-            | 'HUB'
-            | 'PAYER'
-            | 'PAYEE'
-            | 'PAYER_FSP'
-            | 'PAYEE_FSP'
-            | 'payerFeeCatalyst'
-            | 'payeeFeeCatalyst'
-            | 'schemeFeeCatalyst'
-            | 'PayerFeeCatalyst'
-            | 'PayeeFeeCatalyst'
-            | 'SchemeFeeCatalyst';
+          role: string;
           type: FeeType;
           value: number;
           isRemainderRecipient: boolean;
@@ -258,10 +253,7 @@ export interface IProcessFeeScenarioApproval {
   action: FeeApprovalDecision;
 }
 
-export type FeePolicyCreationSplitRole =
-  | 'payerFeeCatalyst'
-  | 'payeeFeeCatalyst'
-  | 'schemeFeeCatalyst';
+export type FeePolicyCreationSplitRole = string;
 
 export interface IRequestFeePolicyCreationApproval {
   scenarioId: string;
