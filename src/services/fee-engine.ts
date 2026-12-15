@@ -696,9 +696,13 @@ const createScheduleRemovalRequest = (
   const schedule = data.schedules.find(
     (item) => item.id === change.data.scheduleId
   );
+  const now = Date.now();
+  const scheduleStartAt = schedule ? Date.parse(schedule.startAt) : NaN;
   if (
     !schedule ||
-    feeScheduleState(schedule, data.schedules, Date.now()) !== 'Future'
+    !Number.isFinite(scheduleStartAt) ||
+    scheduleStartAt <= now ||
+    feeScheduleState(schedule, data.schedules, now) !== 'Future'
   )
     throw new Error('ui.fe_future_removal_only');
   const scenario = data.scenarios.find(

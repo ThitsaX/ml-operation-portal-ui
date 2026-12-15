@@ -4,6 +4,7 @@ import {
   Alert,
   AlertIcon,
   Button,
+  Center,
   Modal,
   ModalBody,
   ModalCloseButton,
@@ -66,10 +67,13 @@ const FeePolicyDetailsModal = ({
       isCentered
       scrollBehavior="inside">
       <ModalOverlay />
-      <ModalContent>
+      <ModalContent
+        w={{ base: '95%', md: schedule ? '90%' : 'xl' }}
+        maxW={{ base: '95%', md: schedule ? '6xl' : 'xl' }}
+        mx="auto">
         <ModalHeader>{title}</ModalHeader>
         <ModalCloseButton aria-label={`${t('ui.close')} ${title}`} />
-        <ModalBody>
+        <ModalBody p={{ base: 3, md: 5 }}>
           {scenario && (policy || schedule) && (
             <Stack spacing={4}>
               {schedule && (
@@ -90,9 +94,13 @@ const FeePolicyDetailsModal = ({
                   {schedule.policyId} · {scenario.currency}
                 </Text>
               )}
-              {schedule && scheduledPolicyQuery.isLoading && (
-                <Spinner size="sm" color="primary" />
-              )}
+              {schedule &&
+                scheduledPolicyQuery.isLoading &&
+                !displayedPolicy && (
+                  <Center py={10} w="full">
+                    <Spinner color="primary" />
+                  </Center>
+                )}
               {schedule && scheduledPolicyQuery.isError && (
                 <Alert status="error" borderRadius="md">
                   <AlertIcon />

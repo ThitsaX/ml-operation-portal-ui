@@ -100,7 +100,24 @@ const FeeScenarioDetails = ({
     ? undefined
     : currentPolicyQuery.data;
   const refreshDetails = async () => {
-    await Promise.all([currentPolicyQuery.refetch(), scheduleQuery.refetch()]);
+    // A missing current policy is an expected empty state; schedule failures are refresh errors.
+    const [, scheduleResult] = await Promise.all([
+      currentPolicyQuery.refetch(),
+      scheduleQuery.refetch()
+    ]);
+    if (scheduleResult.isError) {
+      toast({
+        title: t('ui.error'),
+        position: 'top',
+        description:
+          getErrorMessage(scheduleResult.error as IApiErrorResponse) ||
+          t('ui.something_went_wrong'),
+        status: 'error',
+        duration: 3000,
+        isClosable: true
+      });
+      return;
+    }
     setRefreshedAt(new Date().toISOString());
     toast({
       title: t('ui.data_refreshed'),
@@ -110,6 +127,7 @@ const FeeScenarioDetails = ({
       isClosable: true
     });
   };
+
   useEffect(() => {
     if (!scheduleQuery.isError) return;
     toast({
@@ -123,6 +141,7 @@ const FeeScenarioDetails = ({
       isClosable: true
     });
   }, [scheduleQuery.error, scheduleQuery.isError, t, toast]);
+
   const getScheduleStatusLabel = (scheduleState: string) =>
     scheduleState === 'All'
       ? t('ui.all')
@@ -131,6 +150,7 @@ const FeeScenarioDetails = ({
         : t(`ui.fe_state_${scheduleState.toLowerCase()}`, {
             defaultValue: scheduleState
           });
+         
   const filteredSchedules = (scheduleQuery.data?.policySchedules ?? []).filter(
     (schedule) => {
       const scheduleState = schedule.status;
@@ -198,7 +218,7 @@ const FeeScenarioDetails = ({
         <Flex justify="space-between" align="center" mb={4} gap={3}>
           <Heading fontSize="lg">{t('ui.fe_current_policy')}</Heading>
           <Button
-            variant="outline"
+            colorScheme="blue"
             size="sm"
             isDisabled={!currentPolicy || currentPolicyQuery.isFetching}
             onClick={() => currentPolicy && onTest(currentPolicy)}>
@@ -247,8 +267,7 @@ const FeeScenarioDetails = ({
                   'All',
                   'Previous',
                   'Current',
-                  'Future',
-                  'Removed'
+                  'Future'
                 ].map((value) => ({
                   value,
                   label: getScheduleStatusLabel(value)

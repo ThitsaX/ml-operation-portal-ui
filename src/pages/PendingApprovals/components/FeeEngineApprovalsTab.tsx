@@ -83,7 +83,6 @@ const FeeEngineApprovalsTab = ({
         approvalRequestId: row.approvalRequestId,
         action
       });
-      await query.refetch();
       toast({
         title: action,
         position: 'top',
@@ -92,6 +91,7 @@ const FeeEngineApprovalsTab = ({
         duration: 3000,
         isClosable: true
       });
+      void query.refetch();
     } catch (error) {
       toast({
         position: 'top',

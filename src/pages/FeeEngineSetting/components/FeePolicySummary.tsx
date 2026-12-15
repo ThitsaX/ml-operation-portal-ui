@@ -46,6 +46,13 @@ interface FeePolicySummaryProps {
   usePolicyApiCalculation?: boolean;
 }
 
+const isFeeCalculationAmountValid = (value: string, precision: number) => {
+  const normalizedAmount = value.trim();
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalizedAmount)) return false;
+  const decimalAmount = new Decimal(normalizedAmount);
+  return decimalAmount.gte(0) && decimalAmount.decimalPlaces() <= precision;
+};
+
 const FeePolicySummary = ({
   policy,
   scenario,
@@ -64,6 +71,10 @@ const FeePolicySummary = ({
     ReturnType<typeof calculateFee> | IFeeCalculationResult | null
   >(null);
   const [calculationError, setCalculationError] = useState('');
+  const [isAmountTouched, setIsAmountTouched] = useState(false);
+  const isAmountValid = isFeeCalculationAmountValid(amount, scenario.precision);
+  const isAmountInvalid =
+    isAmountTouched && amount.trim() !== '' && !isAmountValid;
   const getRecipientLabel = (recipient: string) => {
     if (recipient === 'Hub') return t('ui.fe_hub');
     if (recipient === 'Payee FSP') return t('ui.fe_payee');
@@ -72,10 +83,8 @@ const FeePolicySummary = ({
   };
   const handleCalculation = async () => {
     const normalizedAmount = amount.trim();
-    if (
-      !/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(normalizedAmount) ||
-      new Decimal(normalizedAmount || 0).decimalPlaces() > scenario.precision
-    ) {
+    setIsAmountTouched(true);
+    if (!isFeeCalculationAmountValid(normalizedAmount, scenario.precision)) {
       setCalculationResult(null);
       setCalculationError('ui.fe_invalid_amount');
       return;
@@ -131,8 +140,8 @@ const FeePolicySummary = ({
           borderColor="gray.100"
           borderRadius="lg"
           overflow="hidden">
-          <TableContainer borderTopRadius="lg">
-            <Table variant="settings">
+          <TableContainer borderTopRadius="lg" overflowX="auto" w="full">
+            <Table variant="settings" minW="720px">
               <Thead>
                 <Tr>
                   {[
@@ -216,15 +225,13 @@ const FeePolicySummary = ({
               {t('ui.fe_test_policy')}
             </Text>
           )}
-          <HStack
-            align={testOnly ? 'start' : 'end'}
-            flexDirection={testOnly ? 'column' : 'row'}
-            flexWrap="wrap"
-            gap={testOnly ? 4 : 2}>
+          <HStack align="start" flexDirection="column" flexWrap="wrap" gap={2}>
             <FormControl
               maxW={testOnly ? 'full' : '300px'}
               isRequired
-              isInvalid={calculationError === 'ui.fe_invalid_amount'}>
+              isInvalid={
+                isAmountInvalid || calculationError === 'ui.fe_invalid_amount'
+              }>
               <FormLabel htmlFor="fee-test-amount">
                 {t('ui.fe_transfer_amount')} ({scenario.currency})
               </FormLabel>
@@ -233,18 +240,23 @@ const FeePolicySummary = ({
                 inputMode="decimal"
                 value={amount}
                 onChange={(event) => {
+                  setIsAmountTouched(true);
                   setAmount(event.target.value);
                   setCalculationResult(null);
                   setCalculationError('');
                 }}
                 isDisabled={isCalculationLoading}
               />
-              <FormErrorMessage>{t('ui.fe_invalid_amount')}</FormErrorMessage>
+              <Box minH={testOnly ? '1.25rem' : '2.5rem'}>
+                <FormErrorMessage>{t('ui.fe_invalid_amount')}</FormErrorMessage>
+              </Box>
             </FormControl>
             <Button
               colorScheme="blue"
+              mt={0}
               onClick={handleCalculation}
-              isLoading={isCalculationLoading}>
+              isLoading={isCalculationLoading}
+              isDisabled={!isAmountValid || isCalculationLoading}>
               {t('ui.fe_calculate')}
             </Button>
           </HStack>

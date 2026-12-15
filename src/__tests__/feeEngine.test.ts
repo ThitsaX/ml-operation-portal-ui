@@ -104,7 +104,10 @@ describe('fee policy preview calculations', () => {
       getFeeTierValueValidation({ ...tier, type: 'FIXED', value: '-1' }, 2)
     ).toBe('ui.fe_invalid_fee');
     expect(
-      getFeeTierValueValidation({ ...tier, type: 'PERCENTAGE', value: '101' }, 2)
+      getFeeTierValueValidation(
+        { ...tier, type: 'PERCENTAGE', value: '101' },
+        2
+      )
     ).toBe('ui.fe_invalid_percentage_fee');
     expect(
       getFeeSplitValueValidation({
@@ -192,9 +195,7 @@ describe('fee policy preview calculations', () => {
       remainder: false
     }));
 
-    expect(validateFeeTiers([tier], 2)).toBe(
-      'ui.fe_percentage_split_required'
-    );
+    expect(validateFeeTiers([tier], 2)).toBe('ui.fe_percentage_split_required');
   });
 
   it('applies percentages after fixed allocations and rejects insufficient fee coverage', () => {
@@ -396,12 +397,12 @@ describe('Fee Engine scenario API', () => {
 
   it('loads the fee recipient roles from the scheme-level API', async () => {
     get.mockResolvedValueOnce({
-      data: ['SchemeFeeCatalyst', 'PayeeFeeCatalyst', 'PayerFeeCatalyst']
+      data: ['schemeFeeCatalyst', 'payeeFeeCatalyst', 'payerFeeCatalyst']
     });
     expect(await service.getFeeRecipientRoleNameList()).toEqual([
-      'SchemeFeeCatalyst',
-      'PayeeFeeCatalyst',
-      'PayerFeeCatalyst'
+      'schemeFeeCatalyst',
+      'payeeFeeCatalyst',
+      'payerFeeCatalyst'
     ]);
     expect(api.generateAccessToken).toHaveBeenCalledWith({
       method: 'GET',
@@ -1157,13 +1158,13 @@ describe('Fee policy creation request transport', () => {
               rounding: 'DOWN',
               splitSetInfoList: [
                 {
-                  role: 'PayerFeeCatalyst',
+                  role: 'payerFeeCatalyst',
                   type: 'PERCENTAGE',
                   value: 50,
                   isRemainderRecipient: true
                 },
                 {
-                  role: 'SchemeFeeCatalyst',
+                  role: 'schemeFeeCatalyst',
                   type: 'PERCENTAGE',
                   value: 50,
                   isRemainderRecipient: false
@@ -1178,13 +1179,13 @@ describe('Fee policy creation request transport', () => {
               rounding: 'DOWN',
               splitSetInfoList: [
                 {
-                  role: 'PayerFeeCatalyst',
+                  role: 'payerFeeCatalyst',
                   type: 'FIXED',
                   value: 5,
                   isRemainderRecipient: true
                 },
                 {
-                  role: 'SchemeFeeCatalyst',
+                  role: 'schemeFeeCatalyst',
                   type: 'FIXED',
                   value: 5,
                   isRemainderRecipient: true
@@ -1305,13 +1306,13 @@ describe('Fee policy creation draft mapping', () => {
             rounding: 'DOWN',
             splitSetInfoList: [
               {
-                role: 'PayerFeeCatalyst',
+                role: 'payerFeeCatalyst',
                 type: 'PERCENTAGE',
                 value: 50,
                 isRemainderRecipient: true
               },
               {
-                role: 'SchemeFeeCatalyst',
+                role: 'schemeFeeCatalyst',
                 type: 'PERCENTAGE',
                 value: 50,
                 isRemainderRecipient: false
@@ -1326,13 +1327,13 @@ describe('Fee policy creation draft mapping', () => {
             rounding: 'DOWN',
             splitSetInfoList: [
               {
-                role: 'PayerFeeCatalyst',
+                role: 'payerFeeCatalyst',
                 type: 'FIXED',
                 value: 5,
                 isRemainderRecipient: false
               },
               {
-                role: 'SchemeFeeCatalyst',
+                role: 'schemeFeeCatalyst',
                 type: 'FIXED',
                 value: 5,
                 isRemainderRecipient: false
