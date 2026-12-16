@@ -18,13 +18,18 @@ import { useTranslation } from 'react-i18next';
 import { FiArrowLeft } from 'react-icons/fi';
 import { getErrorMessage } from '@helpers/errors';
 import { formatEpochToTZ } from '@helpers/dateHelper';
-import { defaultFeeTiers, validateFeeTiers } from '@helpers/fee-engine';
+import {
+  defaultFeeTiers,
+  normalizeFeeRecipientRoles,
+  validateFeeTiers
+} from '@helpers/fee-engine';
 import { parseScheduledDateTime } from '@helpers/settings-date';
 import {
   useGetFeePolicyList,
   useGetFeeRecipientRoleNameList,
   useTemplatizeFeePolicy
 } from '@hooks/services/fee-engine';
+import { useGetRoundingTypeList } from '@hooks/services/rate-policy';
 import { type IApiErrorResponse } from '@typescript/services';
 import {
   type IFeePolicyDraft,
@@ -57,6 +62,7 @@ const FeePolicyWizard = ({
   const [currentStep, setCurrentStep] = useState(0);
   const [wizardError, setWizardError] = useState('');
   const recipientRoles = useGetFeeRecipientRoleNameList();
+  const roundingTypes = useGetRoundingTypeList();
   const [draft, setDraft] = useState<IFeePolicyDraft>({
     source: 'new',
     policyId: '',
@@ -70,14 +76,46 @@ const FeePolicyWizard = ({
     if (
       draft.source === 'new' &&
       !draft.tiers.length &&
-      recipientRoles.data?.length
+      recipientRoles.data?.length &&
+      roundingTypes.data?.length
     ) {
       setDraft((value) => ({
         ...value,
-        tiers: defaultFeeTiers(recipientRoles.data)
+        tiers: defaultFeeTiers(recipientRoles.data, roundingTypes.data)
       }));
     }
-  }, [draft.source, draft.tiers.length, recipientRoles.data]);
+  }, [
+    draft.source,
+    draft.tiers.length,
+    recipientRoles.data,
+    roundingTypes.data
+  ]);
+
+  const recipientRolesReady =
+    !recipientRoles.isLoading &&
+    !recipientRoles.isError &&
+    !!recipientRoles.data?.length;
+  const roundingTypesReady =
+    !roundingTypes.isLoading &&
+    !roundingTypes.isError &&
+    !!roundingTypes.data?.length;
+
+  useEffect(() => {
+    if (!recipientRolesReady || !draft.tiers.length) return;
+    const normalizedTiers = normalizeFeeRecipientRoles(
+      draft.tiers,
+      recipientRoles.data ?? []
+    );
+    const hasRecipientChanges = draft.tiers.some((tier, tierIndex) =>
+      tier.splits.some(
+        (split, splitIndex) =>
+          split.recipient !==
+          normalizedTiers[tierIndex].splits[splitIndex].recipient
+      )
+    );
+    if (hasRecipientChanges)
+      setDraft((value) => ({ ...value, tiers: normalizedTiers }));
+  }, [draft.tiers, recipientRoles.data, recipientRolesReady]);
 
   const isBusy = isSaving || isSubmitting;
   const updateDraft = (changes: Partial<IFeePolicyDraft>) => {
@@ -145,6 +183,8 @@ const FeePolicyWizard = ({
     (sourcePolicyQuery.isSuccess && !sourcePolicyMatches);
   const isNextButtonDisabled =
     isBusy ||
+    !recipientRolesReady ||
+    !roundingTypesReady ||
     (currentStep === 0 &&
       draft.source !== 'new' &&
       (policiesUnavailable ||
@@ -183,6 +223,7 @@ const FeePolicyWizard = ({
   };
 
   const validateCurrentStep = () => {
+    if (!recipientRolesReady || !roundingTypesReady) return '';
     if (
       draft.source !== 'new' &&
       (!selectedSourcePolicy || policiesUnavailable)
@@ -242,8 +283,9 @@ const FeePolicyWizard = ({
           policyListQuery={policyListQuery}
           sourcePolicyQuery={sourcePolicyQuery}
           validationError={wizardError}
-          isBusy={isBusy}
+          isBusy={isBusy || !recipientRolesReady || !roundingTypesReady}
           recipientRoles={recipientRoles.data ?? []}
+          roundingTypes={roundingTypes.data ?? []}
           t={t}
           onDraftChange={updateDraft}
         />

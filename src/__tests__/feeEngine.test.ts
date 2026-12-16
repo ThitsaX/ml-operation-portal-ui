@@ -12,10 +12,12 @@ import { PendingApprovalStatus } from '@typescript/services/pending-approvals';
 import { type FeeEngineApprovalAction } from '@typescript/services/fee-engine';
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import {
-  calculateFee,
   buildFeePolicyCreationRequest,
   defaultFeeTiers,
   formatFeeRecipientRoleLabel,
+  formatFeeRecipientRoleForCreation,
+  getFeeRecipientOptions,
+  normalizeFeeRecipientRoles,
   getFeeSplitValueValidation,
   getFeeTierMinimumValidation,
   getFeeTierValueValidation,
@@ -33,10 +35,15 @@ const feeRecipientRoles = [
   'payeeFeeCatalyst',
   'payerFeeCatalyst'
 ];
-const defaultTiers = () => defaultFeeTiers(feeRecipientRoles);
+const feeRoundingTypes = ['HALF_UP', 'HALF_DOWN', 'UP', 'DOWN'];
+const defaultTiers = () =>
+  defaultFeeTiers(feeRecipientRoles, feeRoundingTypes);
 
 it('creates equal starter percentages for every backend recipient role', () => {
-  const tiers = defaultFeeTiers([...feeRecipientRoles, 'merchantFeeCatalyst']);
+  const tiers = defaultFeeTiers(
+    [...feeRecipientRoles, 'merchantFeeCatalyst'],
+    feeRoundingTypes
+  );
 
   expect(tiers[0].splits).toEqual([
     {
@@ -67,7 +74,7 @@ it('creates equal starter percentages for every backend recipient role', () => {
 });
 
 it('uses whole-number starter percentages and assigns the remainder to the last role', () => {
-  const tiers = defaultFeeTiers(feeRecipientRoles);
+  const tiers = defaultFeeTiers(feeRecipientRoles, feeRoundingTypes);
 
   expect(tiers[0].splits.map((split) => split.value)).toEqual([
     '33',
@@ -76,10 +83,65 @@ it('uses whole-number starter percentages and assigns the remainder to the last 
   ]);
 });
 
+it('uses the first backend rounding type for starter tiers', () => {
+  const tiers = defaultFeeTiers(feeRecipientRoles, ['HALF_UP', 'DOWN']);
+
+  expect(tiers[0].rounding).toBe('HALF_UP');
+});
+
 it('uses readable fee role labels for recipient selectors', () => {
   expect(formatFeeRecipientRoleLabel('schemeFeeCatalyst')).toBe('Scheme Fee');
   expect(formatFeeRecipientRoleLabel('payeeFeeCatalyst')).toBe('Payee Fee');
   expect(formatFeeRecipientRoleLabel('payerFeeCatalyst')).toBe('Payer Fee');
+});
+
+it('capitalizes backend role codes only for the creation payload', () => {
+  expect(formatFeeRecipientRoleForCreation('payeeFeeCatalyst')).toBe(
+    'PayeeFeeCatalyst'
+  );
+  expect(formatFeeRecipientRoleForCreation('merchantFeeCatalyst')).toBe(
+    'MerchantFeeCatalyst'
+  );
+});
+
+it('deduplicates recipient options by their display label while preserving the first role code', () => {
+  expect(
+    getFeeRecipientOptions([
+      'payerFeeCatalyst',
+      'payeeFeeCatalyst',
+      'schemeFeeCatalyst',
+      'Payer Fee',
+      'Scheme Fee'
+    ])
+  ).toEqual([
+    { value: 'payerFeeCatalyst', label: 'Payer Fee' },
+    { value: 'payeeFeeCatalyst', label: 'Payee Fee' },
+    { value: 'schemeFeeCatalyst', label: 'Scheme Fee' }
+  ]);
+});
+
+it('normalizes existing display values to the matching backend role codes', () => {
+  const tiers = normalizeFeeRecipientRoles(
+    [
+      {
+        min: '0',
+        type: 'PERCENTAGE',
+        value: '1',
+        rounding: 'DOWN',
+        splits: [
+          {
+            recipient: 'Payer Fee',
+            type: 'PERCENTAGE',
+            value: '100',
+            remainder: true
+          }
+        ]
+      }
+    ],
+    feeRecipientRoles
+  );
+
+  expect(tiers[0].splits[0].recipient).toBe('payerFeeCatalyst');
 });
 
 jest.mock('@helpers/api', () => {
@@ -170,6 +232,12 @@ describe('fee policy preview calculations', () => {
         value: '-1'
       })
     ).toBe('ui.fe_invalid_split');
+    expect(
+      getFeeSplitValueValidation(
+        { ...tier.splits[0], type: 'FIXED', value: '1.001' },
+        2
+      )
+    ).toBe('ui.fe_invalid_precision');
   });
 
   it('returns contextual minimum validation messages in display order', () => {
@@ -190,39 +258,6 @@ describe('fee policy preview calculations', () => {
     expect(getFeeTierMinimumValidation(tiers, 1)).toEqual({
       key: 'ui.fe_invalid_minimum_value'
     });
-  });
-
-  it('uses the generic starter tier for fee previews', () => {
-    const policy = { tiers: defaultTiers() };
-    expect(calculateFee(policy, '1', 2)).toEqual({
-      total: '0.01',
-      splits: [
-        { recipient: 'schemeFeeCatalyst', value: '0.00' },
-        { recipient: 'payeeFeeCatalyst', value: '0.00' },
-        { recipient: 'payerFeeCatalyst', value: '0.01' }
-      ]
-    });
-    expect(calculateFee(policy, '200000', 2).total).toBe('2000.00');
-  });
-
-  it('assigns rounding differences to the selected remainder recipient', () => {
-    const tiers = defaultTiers();
-    tiers[0].type = 'FIXED';
-    tiers[0].value = '0.05';
-    expect(calculateFee({ tiers }, '10', 2)).toEqual({
-      total: '0.05',
-      splits: [
-        { recipient: 'schemeFeeCatalyst', value: '0.01' },
-        { recipient: 'payeeFeeCatalyst', value: '0.01' },
-        { recipient: 'payerFeeCatalyst', value: '0.03' }
-      ]
-    });
-    tiers[0].type = 'PERCENTAGE';
-    tiers[0].value = '1';
-    tiers[0].rounding = 'HALF_UP';
-    expect(calculateFee({ tiers }, '2.50', 2).total).toBe('0.03');
-    tiers[0].rounding = 'HALF_DOWN';
-    expect(calculateFee({ tiers }, '2.50', 2).total).toBe('0.02');
   });
 
   it('checks tier order, currency precision, unique recipients and percentage allocation', () => {
@@ -292,25 +327,6 @@ describe('fee policy preview calculations', () => {
     );
   });
 
-  it('applies percentages after fixed allocations and rejects insufficient fee coverage', () => {
-    const tiers = defaultTiers();
-    tiers[0].splits = [
-      { recipient: 'Hub', type: 'FIXED', value: '1', remainder: false },
-      {
-        recipient: 'Payer',
-        type: 'PERCENTAGE',
-        value: '100',
-        remainder: true
-      }
-    ];
-    expect(calculateFee({ tiers }, '200', 2).splits).toEqual([
-      { recipient: 'Hub', value: '1.00' },
-      { recipient: 'Payer', value: '1.00' }
-    ]);
-    expect(() => calculateFee({ tiers }, '1', 2)).toThrow(
-      'ui.fe_fixed_coverage'
-    );
-  });
 });
 
 describe('Fee request validation', () => {
@@ -1002,23 +1018,7 @@ describe('Fee policy schedule list API', () => {
   });
 });
 
-it('calculates the mapped API tiers at inclusive boundaries and preserves remainder allocation', () => {
-  const policy = parseCurrentFeePolicy(currentFeePolicyResponse)!;
-  expect(calculateFee(policy, '0', 2).total).toBe('0.00');
-  expect(calculateFee(policy, '99.99', 2)).toEqual({
-    total: '9.99',
-    splits: [
-      { recipient: 'Payer', value: '1.00' },
-      { recipient: 'Payee', value: '8.99' }
-    ]
-  });
-  expect(calculateFee(policy, '100', 2)).toEqual({
-    total: '20.00',
-    splits: [
-      { recipient: 'Payer', value: '2.00' },
-      { recipient: 'Payee', value: '18.00' }
-    ]
-  });
+it('preserves mapped API tier boundaries', () => {
   expect(
     currentFeePolicyResponse.formulaSet.formulas.map(
       (formula) => formula.amountGte
@@ -1256,13 +1256,13 @@ describe('Fee policy creation request transport', () => {
               rounding: 'DOWN',
               splitSetInfoList: [
                 {
-                  role: 'payerFeeCatalyst',
+                  role: 'PayerFeeCatalyst',
                   type: 'PERCENTAGE',
                   value: 50,
                   isRemainderRecipient: true
                 },
                 {
-                  role: 'schemeFeeCatalyst',
+                  role: 'SchemeFeeCatalyst',
                   type: 'PERCENTAGE',
                   value: 50,
                   isRemainderRecipient: false
@@ -1277,13 +1277,13 @@ describe('Fee policy creation request transport', () => {
               rounding: 'DOWN',
               splitSetInfoList: [
                 {
-                  role: 'payerFeeCatalyst',
+                  role: 'PayerFeeCatalyst',
                   type: 'FIXED',
                   value: 5,
                   isRemainderRecipient: true
                 },
                 {
-                  role: 'schemeFeeCatalyst',
+                  role: 'SchemeFeeCatalyst',
                   type: 'FIXED',
                   value: 5,
                   isRemainderRecipient: true
@@ -1410,13 +1410,13 @@ describe('Fee policy creation draft mapping', () => {
             rounding: 'DOWN',
             splitSetInfoList: [
               {
-                role: 'payerFeeCatalyst',
+                role: 'PayerFeeCatalyst',
                 type: 'PERCENTAGE',
                 value: 50,
                 isRemainderRecipient: true
               },
               {
-                role: 'schemeFeeCatalyst',
+                role: 'SchemeFeeCatalyst',
                 type: 'PERCENTAGE',
                 value: 50,
                 isRemainderRecipient: false
@@ -1431,13 +1431,13 @@ describe('Fee policy creation draft mapping', () => {
             rounding: 'DOWN',
             splitSetInfoList: [
               {
-                role: 'payerFeeCatalyst',
+                role: 'PayerFeeCatalyst',
                 type: 'FIXED',
                 value: 5,
                 isRemainderRecipient: false
               },
               {
-                role: 'schemeFeeCatalyst',
+                role: 'SchemeFeeCatalyst',
                 type: 'FIXED',
                 value: 5,
                 isRemainderRecipient: false

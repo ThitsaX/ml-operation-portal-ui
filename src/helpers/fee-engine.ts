@@ -13,7 +13,6 @@ import {
   type IFeeSplit,
   type IFeeTier
 } from '@typescript/services/fee-engine';
-import { type RateRounding } from '@typescript/services/rate-policy';
 
 export const formatFeeRecipientRoleLabel = (role: string): string => {
   const normalizedRole = role
@@ -30,11 +29,54 @@ export const formatFeeRecipientRoleLabel = (role: string): string => {
     .join(' ');
 };
 
-const roundingModes: Record<RateRounding, Decimal.Rounding> = {
-  DOWN: Decimal.ROUND_DOWN,
-  UP: Decimal.ROUND_UP,
-  HALF_UP: Decimal.ROUND_HALF_UP,
-  HALF_DOWN: Decimal.ROUND_HALF_DOWN
+export const formatFeeRecipientRoleForCreation = (role: string): string => {
+  const normalizedRole = role.trim();
+  return normalizedRole
+    ? `${normalizedRole.charAt(0).toUpperCase()}${normalizedRole.slice(1)}`
+    : normalizedRole;
+};
+
+export const getFeeRecipientOptions = (roles: string[]) => {
+  const optionsByLabel = new Map<
+    string,
+    { value: string; label: string }
+  >();
+  roles.forEach((role) => {
+    const value = role.trim();
+    if (!value) return;
+    const label = formatFeeRecipientRoleLabel(value);
+    const labelKey = label.toLocaleLowerCase();
+    if (!optionsByLabel.has(labelKey))
+      optionsByLabel.set(labelKey, { value, label });
+  });
+  return Array.from(optionsByLabel.values());
+};
+
+export const normalizeFeeRecipientRoles = (
+  tiers: IFeeTier[],
+  roles: string[]
+): IFeeTier[] => {
+  const options = getFeeRecipientOptions(roles);
+  const roleByValue = new Map(
+    options.map((option) => [option.value.toLocaleLowerCase(), option.value])
+  );
+  const roleByLabel = new Map(
+    options.map((option) => [option.label.toLocaleLowerCase(), option.value])
+  );
+
+  return tiers.map((tier) => ({
+    ...tier,
+    splits: tier.splits.map((split) => {
+      const value = split.recipient.trim();
+      const canonicalRole =
+        roleByValue.get(value.toLocaleLowerCase()) ??
+        roleByLabel.get(value.toLocaleLowerCase()) ??
+        roleByLabel.get(formatFeeRecipientRoleLabel(value).toLocaleLowerCase());
+      return canonicalRole
+        ? { ...split, recipient: canonicalRole }
+        : split;
+    })
+  }));
 };
 
 // The agreed reference uses two MMK minor units; Intl formatting can use zero.
@@ -118,17 +160,34 @@ export const getFeeTierValueValidation = (
   return '';
 };
 
-export const getFeeSplitValueValidation = (split: IFeeSplit): string =>
-  validAmount(split.value) ? '' : 'ui.fe_invalid_split';
+export const getFeeSplitValueValidation = (
+  split: IFeeSplit,
+  precision?: number
+): string => {
+  if (!validAmount(split.value)) return 'ui.fe_invalid_split';
+  if (
+    split.type === 'FIXED' &&
+    precision !== undefined &&
+    new Decimal(split.value).decimalPlaces() > precision
+  )
+    return 'ui.fe_invalid_precision';
+  return '';
+};
 
 const sum = (values: string[]) =>
   values.reduce((total, value) => total.plus(value), new Decimal(0));
 
-export const defaultFeeTiers = (recipientRoles: string[]): IFeeTier[] => {
+export const defaultFeeTiers = (
+  recipientRoles: string[],
+  roundingTypes: string[]
+): IFeeTier[] => {
   const roles = Array.from(
     new Set(recipientRoles.map((role) => role.trim()).filter(Boolean))
   );
-  if (!roles.length) return [];
+  const defaultRounding = roundingTypes
+    .find((rounding) => rounding.trim())
+    ?.trim();
+  if (!roles.length || !defaultRounding) return [];
 
   // Keep the standard roles in their established display order, then include
   // every additional backend role returned by the API.
@@ -153,7 +212,7 @@ export const defaultFeeTiers = (recipientRoles: string[]): IFeeTier[] => {
       min: '0',
       type: 'PERCENTAGE',
       value: '1',
-      rounding: 'DOWN',
+      rounding: defaultRounding,
       splits: defaultRoles.map((recipient, index) => ({
         recipient,
         type: 'PERCENTAGE',
@@ -164,6 +223,96 @@ export const defaultFeeTiers = (recipientRoles: string[]): IFeeTier[] => {
   ];
 };
 
+const validateTierAmounts = (
+  tier: IFeeTier,
+  precision: number,
+  previousMinimum: Decimal
+): string => {
+  if (!validAmount(tier.min)) return 'ui.fe_invalid_minimum';
+  const minimum = new Decimal(tier.min);
+  if (minimum.decimalPlaces() > precision || minimum.lte(previousMinimum))
+    return 'ui.fe_invalid_minimum';
+
+  if (!validAmount(tier.value)) return 'ui.fe_invalid_fee';
+  const feeValue = new Decimal(tier.value);
+  if (tier.type === 'PERCENTAGE' && feeValue.gt(100))
+    return 'ui.fe_invalid_fee';
+  if (tier.type === 'FIXED' && feeValue.decimalPlaces() > precision)
+    return 'ui.fe_invalid_precision';
+
+  return '';
+};
+
+const validateTierRecipients = (
+  tier: IFeeTier,
+  maximumRecipients: number,
+  allowedRecipients: Set<string>
+): string => {
+  const hasDuplicateRecipients =
+    new Set(tier.splits.map((item) => item.recipient)).size !==
+    tier.splits.length;
+  const hasInvalidRecipient = tier.splits.some(
+    (item) =>
+      !item.recipient ||
+      !item.recipient.trim() ||
+      !allowedRecipients.has(item.recipient.trim())
+  );
+
+  if (
+    !tier.splits.length ||
+    tier.splits.length > maximumRecipients ||
+    hasDuplicateRecipients ||
+    hasInvalidRecipient
+  )
+    return 'ui.fe_invalid_recipients';
+
+  return '';
+};
+
+const validateTierSplitConfiguration = (
+  tier: IFeeTier,
+  precision: number
+): string => {
+  if (tier.splits.some((item) => !validAmount(item.value)))
+    return 'ui.fe_invalid_split';
+
+  const fixed = tier.splits.filter((item) => item.type === 'FIXED');
+  if (
+    fixed.some(
+      (item) =>
+        item.remainder || new Decimal(item.value).decimalPlaces() > precision
+    )
+  )
+    return 'ui.fe_invalid_fixed_split';
+
+  const percentages = tier.splits.filter(
+    (item) => item.type === 'PERCENTAGE'
+  );
+  if (tier.type === 'PERCENTAGE' && !percentages.length)
+    return 'ui.fe_percentage_split_required';
+  if (
+    percentages.length &&
+    !sum(percentages.map((item) => item.value)).eq(100)
+  )
+    return 'ui.fe_percent_total';
+  if (
+    percentages.length > 1 &&
+    percentages.filter((item) => item.remainder).length !== 1
+  )
+    return 'ui.fe_remainder_required';
+
+  if (tier.type === 'FIXED') {
+    const fixedTotal = sum(fixed.map((item) => item.value));
+    if (
+      fixedTotal.gt(tier.value) ||
+      (!percentages.length && !fixedTotal.eq(tier.value))
+    )
+      return 'ui.fe_fixed_total';
+  }
+
+  return '';
+};
+
 export const validateFeeTiers = (
   tiers: IFeeTier[],
   precision: number,
@@ -171,161 +320,24 @@ export const validateFeeTiers = (
 ): string => {
   if (!tiers.length) return 'ui.fe_tier_required';
   const maximumRecipients = recipientRoles.length;
-  const allowedRecipients = recipientRoles
-    ? new Set(recipientRoles.map((role) => role.trim()).filter(Boolean))
-    : undefined;
+  const allowedRecipients = new Set(
+    recipientRoles.map((role) => role.trim()).filter(Boolean)
+  );
   let previous = new Decimal(-1);
   for (const tier of tiers) {
-    if (
-      !validAmount(tier.min) ||
-      new Decimal(tier.min).decimalPlaces() > precision ||
-      new Decimal(tier.min).lte(previous)
-    )
-      return 'ui.fe_invalid_minimum';
+    const amountError = validateTierAmounts(tier, precision, previous);
+    if (amountError) return amountError;
     previous = new Decimal(tier.min);
-    if (
-      !validAmount(tier.value) ||
-      (tier.type === 'PERCENTAGE' && new Decimal(tier.value).gt(100))
-    )
-      return 'ui.fe_invalid_fee';
-    if (
-      tier.type === 'FIXED' &&
-      new Decimal(tier.value).decimalPlaces() > precision
-    )
-      return 'ui.fe_invalid_precision';
-    if (
-      !tier.splits.length ||
-      tier.splits.length > maximumRecipients ||
-      new Set(tier.splits.map((item) => item.recipient)).size !==
-        tier.splits.length ||
-      tier.splits.some(
-        (item) =>
-          !item.recipient ||
-          !item.recipient.trim() ||
-          (!!allowedRecipients && !allowedRecipients.has(item.recipient.trim()))
-      )
-    )
-      return 'ui.fe_invalid_recipients';
-    if (tier.splits.some((item) => !validAmount(item.value)))
-      return 'ui.fe_invalid_split';
-    const fixed = tier.splits.filter((item) => item.type === 'FIXED');
-    if (
-      fixed.some(
-        (item) =>
-          item.remainder || new Decimal(item.value).decimalPlaces() > precision
-      )
-    )
-      return 'ui.fe_invalid_fixed_split';
-    const percentages = tier.splits.filter(
-      (item) => item.type === 'PERCENTAGE'
+    const recipientError = validateTierRecipients(
+      tier,
+      maximumRecipients,
+      allowedRecipients
     );
-    if (tier.type === 'PERCENTAGE' && !percentages.length)
-      return 'ui.fe_percentage_split_required';
-    if (
-      percentages.length &&
-      !sum(percentages.map((item) => item.value)).eq(100)
-    )
-      return 'ui.fe_percent_total';
-    if (
-      percentages.length > 1 &&
-      percentages.filter((item) => item.remainder).length !== 1
-    )
-      return 'ui.fe_remainder_required';
-    if (
-      tier.type === 'FIXED' &&
-      (sum(fixed.map((item) => item.value)).gt(tier.value) ||
-        (!percentages.length &&
-          !sum(fixed.map((item) => item.value)).eq(tier.value)))
-    )
-      return 'ui.fe_fixed_total';
+    if (recipientError) return recipientError;
+    const splitError = validateTierSplitConfiguration(tier, precision);
+    if (splitError) return splitError;
   }
   return '';
-};
-
-export const calculateFee = (
-  policy: Pick<IFeePolicy, 'tiers'>,
-  amount: string,
-  precision: number
-) => {
-  if (!validAmount(amount) || new Decimal(amount).decimalPlaces() > precision)
-    throw new Error('ui.fe_invalid_amount');
-  const policyRecipients = Array.from(
-    new Set(
-      policy.tiers.flatMap((tier) =>
-        tier.splits.map((split) => split.recipient.trim()).filter(Boolean)
-      )
-    )
-  );
-  const validation = validateFeeTiers(
-    policy.tiers,
-    precision,
-    policyRecipients
-  );
-  if (validation) throw new Error(validation);
-  const tier = [...policy.tiers]
-    .reverse()
-    .find((item) => new Decimal(amount).gte(item.min));
-  if (!tier) throw new Error('ui.fe_no_coverage');
-  const rawFee =
-    tier.type === 'FIXED'
-      ? new Decimal(tier.value)
-      : new Decimal(amount).times(tier.value).div(100);
-  const total = rawFee.toDecimalPlaces(precision, roundingModes[tier.rounding]);
-  const fixedTotal = sum(
-    tier.splits
-      .filter((item) => item.type === 'FIXED')
-      .map((item) => item.value)
-  );
-  if (
-    fixedTotal.gt(total) ||
-    (tier.splits.every((item) => item.type === 'FIXED') &&
-      !fixedTotal.eq(total))
-  )
-    throw new Error('ui.fe_fixed_coverage');
-  const remaining = total.minus(fixedTotal);
-  const percentageSplitCount = tier.splits.filter(
-    (item) => item.type === 'PERCENTAGE'
-  ).length;
-  const allocations = tier.splits.map((item) => ({
-    recipient: item.recipient,
-    value:
-      item.type === 'FIXED'
-        ? new Decimal(item.value)
-        : remaining
-            .times(item.value)
-            .div(100)
-            .toDecimalPlaces(precision, Decimal.ROUND_DOWN)
-  }));
-  const remainder = tier.splits.findIndex(
-    (item) =>
-      item.remainder ||
-      (percentageSplitCount === 1 && item.type === 'PERCENTAGE')
-  );
-  if (remainder >= 0)
-    allocations[remainder].value = allocations[remainder].value.plus(
-      total.minus(
-        allocations.reduce(
-          (value, item) => value.plus(item.value),
-          new Decimal(0)
-        )
-      )
-    );
-  return {
-    total: total.toFixed(precision),
-    splits: Array.from(
-      new Set(
-        policy.tiers.flatMap((item) =>
-          item.splits.map((split) => split.recipient)
-        )
-      )
-    ).map((recipient) => ({
-      recipient,
-      value: (
-        allocations.find((item) => item.recipient === recipient)?.value ??
-        new Decimal(0)
-      ).toFixed(precision)
-    }))
-  };
 };
 
 export const feeScheduleState = (
@@ -457,7 +469,7 @@ export const buildFeePolicyCreationRequest = (
         value: feePolicyApiNumber(tier.value),
         rounding: tier.rounding,
         splitSetInfoList: tier.splits.map((split) => ({
-          role: split.recipient,
+          role: formatFeeRecipientRoleForCreation(split.recipient),
           type: split.type,
           value: feePolicyApiNumber(split.value),
           isRemainderRecipient:

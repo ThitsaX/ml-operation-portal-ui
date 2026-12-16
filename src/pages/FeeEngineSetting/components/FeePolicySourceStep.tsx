@@ -38,6 +38,7 @@ interface FeePolicySourceStepProps {
   validationError: string;
   isBusy: boolean;
   recipientRoles: string[];
+  roundingTypes: string[];
   t: TFunction;
   onDraftChange: (changes: Partial<IFeePolicyDraft>) => void;
 }
@@ -53,6 +54,7 @@ const FeePolicySourceStep = ({
   validationError,
   isBusy,
   recipientRoles,
+  roundingTypes,
   t,
   onDraftChange
 }: FeePolicySourceStepProps) => (
@@ -82,7 +84,7 @@ const FeePolicySourceStep = ({
               name: '',
               tiers:
                 source === 'new'
-                  ? defaultFeeTiers(recipientRoles)
+                  ? defaultFeeTiers(recipientRoles, roundingTypes)
                   : []
             })
           }>
