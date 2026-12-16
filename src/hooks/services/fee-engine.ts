@@ -11,9 +11,7 @@ import {
   calculateScenarioFee,
   calculateFeeWithPolicy,
   getFeeRecipientRoleNameList,
-  requestFeeEngineChange,
-  requestScenarioActivationApproval,
-  requestScenarioDeactivationApproval
+  requestFeeEngineChange
 } from '@services/fee-engine';
 import {
   useMutation,
@@ -29,8 +27,6 @@ import {
   type IFeeApproval,
   type IFeePolicyScheduleList,
   type IFeePolicy,
-  type IRequestScenarioActivationApproval,
-  type IRequestScenarioDeactivationApproval,
   type ICalculateFeeRequest,
   type ICalculateFeeWithPolicyRequest,
   type IFeeCalculationResult
@@ -95,48 +91,6 @@ export const useRequestFeeEngineChange = (
       }
     }
   );
-};
-
-export const useRequestScenarioActivationApproval = (
-  options?: UseMutationOptions<
-    unknown,
-    IApiErrorResponse,
-    IRequestScenarioActivationApproval
-  >
-) => {
-  const queryClient = useQueryClient();
-  return useMutation<
-    unknown,
-    IApiErrorResponse,
-    IRequestScenarioActivationApproval
-  >(requestScenarioActivationApproval, {
-    ...options,
-    onSuccess: async (data, variables, context) => {
-      await queryClient.invalidateQueries({ queryKey: ['getFeeEngineData'] });
-      await options?.onSuccess?.(data, variables, context);
-    }
-  });
-};
-
-export const useRequestScenarioDeactivationApproval = (
-  options?: UseMutationOptions<
-    unknown,
-    IApiErrorResponse,
-    IRequestScenarioDeactivationApproval
-  >
-) => {
-  const queryClient = useQueryClient();
-  return useMutation<
-    unknown,
-    IApiErrorResponse,
-    IRequestScenarioDeactivationApproval
-  >(requestScenarioDeactivationApproval, {
-    ...options,
-    onSuccess: async (data, variables, context) => {
-      await queryClient.invalidateQueries({ queryKey: ['getFeeEngineData'] });
-      await options?.onSuccess?.(data, variables, context);
-    }
-  });
 };
 
 export const useGetCurrentFeePolicy = (

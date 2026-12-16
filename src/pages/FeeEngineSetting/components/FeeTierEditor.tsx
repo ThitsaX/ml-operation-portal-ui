@@ -25,6 +25,7 @@ import { useGetFeeRecipientRoleNameList } from '@hooks/services/fee-engine';
 import {
   defaultFeeTiers,
   formatFeeRecipientRoleLabel,
+  getFeeRecipientOptions,
   getFeeSplitValueValidation,
   getFeeTierMinimumValidation,
   getFeeTierValueValidation,
@@ -54,22 +55,17 @@ const FeeTierEditor = ({
     label: value
   }));
   const recipientRoles = useGetFeeRecipientRoleNameList();
-  const recipientLimit = recipientRoles.data?.length ?? 0;
-  const availableRecipientRoles = Array.from(
-    new Set(
-      [
-        ...(recipientRoles.data ?? []),
-        ...tiers.flatMap((tier) => tier.splits.map((split) => split.recipient))
-      ]
-        .map((role) => role.trim())
-        .filter(Boolean)
-    )
-  );
-
-  const recipientOptions = availableRecipientRoles.map((role) => ({
-    value: role,
-    label: formatFeeRecipientRoleLabel(role)
-  }));
+  const recipientOptions = getFeeRecipientOptions(recipientRoles.data ?? []);
+  const recipientLimit = recipientOptions.length;
+  const recipientRoleCodes = recipientOptions.map((option) => option.value);
+  const recipientRolesReady =
+    !recipientRoles.isLoading &&
+    !recipientRoles.isError &&
+    recipientOptions.length > 0;
+  const roundingTypesReady =
+    !roundingTypes.isLoading &&
+    !roundingTypes.isError &&
+    roundingOptions.length > 0;
 
   const normalizeRemainderSelection = (tier: IFeeTier): IFeeTier => {
     const percentageIndexes = tier.splits.reduce<number[]>(
@@ -121,11 +117,9 @@ const FeeTierEditor = ({
       <Heading fontSize="lg">{t('ui.fe_fee_tiers_distribution')}</Heading>
       <Text color="gray.600">{t('ui.fe_tier_hint')}</Text>
       {tiers.map((tier, index) => {
-        const tierValidationError = validateFeeTiers(
-          [tier],
-          scenario.precision,
-          recipientRoles.data ?? []
-        );
+        const tierValidationError = recipientRolesReady
+          ? validateFeeTiers([tier], scenario.precision, recipientRoles.data!)
+          : '';
         const minimumValidation = getFeeTierMinimumValidation(tiers, index);
         const minimumError = minimumValidation
           ? String(
@@ -145,14 +139,20 @@ const FeeTierEditor = ({
           tier.splits.some(
             (split) => split.type === 'FIXED' && Number(split.value) > 0
           );
+        const hasFixedSplitRemainderError = tier.splits.some(
+          (split) => split.type === 'FIXED' && split.remainder
+        );
+        const isInlineTierValidation = [
+          'ui.fe_invalid_minimum',
+          'ui.fe_invalid_fee',
+          'ui.fe_invalid_precision',
+          'ui.fe_invalid_split'
+        ].includes(tierValidationError);
         const tierNoticeKey =
           tierValidationError &&
-          ![
-            'ui.fe_invalid_minimum',
-            'ui.fe_invalid_fee',
-            'ui.fe_invalid_precision',
-            'ui.fe_invalid_split'
-          ].includes(tierValidationError)
+          (!isInlineTierValidation &&
+            (tierValidationError !== 'ui.fe_invalid_fixed_split' ||
+              hasFixedSplitRemainderError))
             ? tierValidationError
             : '';
         return (
@@ -229,7 +229,7 @@ const FeeTierEditor = ({
                 <CustomSelect
                   options={roundingOptions}
                   isLoading={roundingTypes.isFetching}
-                  isDisabled={roundingTypes.isError || !roundingOptions.length}
+                  isDisabled={!roundingTypesReady}
                   value={{ value: tier.rounding, label: tier.rounding }}
                   onChange={(option) =>
                     updateTier(index, {
@@ -244,7 +244,10 @@ const FeeTierEditor = ({
             </Heading>
             <Stack spacing={3}>
               {tier.splits.map((split, splitIndex) => {
-                const splitValueError = getFeeSplitValueValidation(split);
+                const splitValueError = getFeeSplitValueValidation(
+                  split,
+                  scenario.precision
+                );
                 const percentageSplitCount = tier.splits.filter(
                   (item) => item.type === 'PERCENTAGE'
                 ).length;
@@ -258,7 +261,7 @@ const FeeTierEditor = ({
                       <CustomSelect
                         options={recipientOptions}
                         isLoading={recipientRoles.isFetching}
-                        isDisabled={recipientRoles.isError}
+                        isDisabled={!recipientRolesReady}
                         isOptionDisabled={(option) =>
                           option.value !== split.recipient &&
                           tier.splits.some(
@@ -270,7 +273,8 @@ const FeeTierEditor = ({
                           label:
                             recipientOptions.find(
                               (option) => option.value === split.recipient
-                            )?.label ?? split.recipient
+                            )?.label ??
+                            formatFeeRecipientRoleLabel(split.recipient)
                         }}
                         onChange={(option) =>
                           updateTierSplit(index, splitIndex, {
@@ -378,10 +382,12 @@ const FeeTierEditor = ({
                 alignSelf="start"
                 size="sm"
                 colorScheme="blue"
-                isDisabled={tier.splits.length >= recipientLimit}
+                isDisabled={
+                  !recipientRolesReady || tier.splits.length >= recipientLimit
+                }
                 onClick={(event) => {
                   if (event.detail > 1) return;
-                  const recipient = availableRecipientRoles.find(
+                  const recipient = recipientRoleCodes.find(
                     (value) =>
                       value.trim() &&
                       !tier.splits.some((item) => item.recipient === value)
@@ -402,7 +408,9 @@ const FeeTierEditor = ({
                 {t('ui.fe_add_recipient')}
               </Button>
               <Text fontSize="sm" color="gray.600">
-                {t('ui.fe_split_hint', { maximum: recipientLimit })}
+                {recipientRolesReady
+                  ? t('ui.fe_split_hint', { maximum: recipientLimit })
+                  : t('ui.loading')}
               </Text>
               {tierNoticeKey || hasFixedAllocationCoverageWarning ? (
                 <Box
@@ -435,9 +443,13 @@ const FeeTierEditor = ({
         alignSelf="start"
         size="sm"
         colorScheme="blue"
+        isDisabled={!recipientRolesReady || !roundingTypesReady}
         onClick={(event) => {
           if (event.detail > 1) return;
-          const tier = defaultFeeTiers(recipientRoles.data ?? [])[0];
+          const tier = defaultFeeTiers(
+            recipientRoles.data ?? [],
+            roundingTypes.data ?? []
+          )[0];
           if (!tier) return;
           try {
             tier.min = new Decimal(tiers[tiers.length - 1]?.min || 0)

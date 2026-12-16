@@ -24,7 +24,7 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Decimal from 'decimal.js';
-import { calculateFee, formatFeeRecipientRoleLabel } from '@helpers/fee-engine';
+import { formatFeeRecipientRoleLabel } from '@helpers/fee-engine';
 import { getErrorMessage } from '@helpers/errors';
 import {
   useCalculateFeeWithPolicy,
@@ -67,9 +67,8 @@ const FeePolicySummary = ({
   const isCalculationLoading =
     calculateMutation.isLoading || calculatePolicyMutation.isLoading;
   const [amount, setAmount] = useState('');
-  const [calculationResult, setCalculationResult] = useState<
-    ReturnType<typeof calculateFee> | IFeeCalculationResult | null
-  >(null);
+  const [calculationResult, setCalculationResult] =
+    useState<IFeeCalculationResult | null>(null);
   const [calculationError, setCalculationError] = useState('');
   const [isAmountTouched, setIsAmountTouched] = useState(false);
   const isAmountValid = isFeeCalculationAmountValid(amount, scenario.precision);
@@ -110,9 +109,7 @@ const FeePolicySummary = ({
         });
         setCalculationResult(response);
       } else {
-        setCalculationResult(
-          calculateFee(policy, normalizedAmount, scenario.precision)
-        );
+        throw new Error('ui.fe_policy_rules_unavailable');
       }
     } catch (failure) {
       setCalculationError(
@@ -131,10 +128,6 @@ const FeePolicySummary = ({
   const apiCalculationResult = isApiCalculationResult(calculationResult)
     ? calculationResult
     : null;
-  const localCalculationResult =
-    calculationResult && !isApiCalculationResult(calculationResult)
-      ? calculationResult
-      : null;
   return (
     <Stack spacing={4}>
       {!testOnly && (
@@ -273,14 +266,10 @@ const FeePolicySummary = ({
             <Box mt={4} p={4} bg="blue.50" borderRadius="md" role="status">
               <Text fontWeight="bold" mb={2}>
                 {t('ui.fe_total_fee')}:{' '}
-                {apiCalculationResult
-                  ? apiCalculationResult.totalFeeAmount
-                  : localCalculationResult?.total}{' '}
-                {apiCalculationResult
-                  ? (apiCalculationResult.feeCurrency ?? scenario.currency)
-                  : scenario.currency}
+                {apiCalculationResult?.totalFeeAmount}{' '}
+                {apiCalculationResult?.feeCurrency ?? scenario.currency}
               </Text>
-              {apiCalculationResult ? (
+              {apiCalculationResult && (
                 <SimpleGrid columns={{ base: 1, md: 3 }} gap={3}>
                   {Object.entries(apiCalculationResult.feeSplits ?? {}).map(
                     ([recipient, split]) => {
@@ -302,15 +291,6 @@ const FeePolicySummary = ({
                       );
                     }
                   )}
-                </SimpleGrid>
-              ) : (
-                <SimpleGrid columns={{ base: 1, md: 3 }} gap={3}>
-                  {localCalculationResult?.splits.map((split) => (
-                    <Text key={split.recipient} fontSize="sm">
-                      {getRecipientLabel(split.recipient)}: {split.value}{' '}
-                      {scenario.currency}
-                    </Text>
-                  ))}
                 </SimpleGrid>
               )}
             </Box>

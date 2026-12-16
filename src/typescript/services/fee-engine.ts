@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import { type PendingApprovalStatus } from './pending-approvals';
-import { type RateRounding } from './rate-policy';
 
 export type FeeType = 'FIXED' | 'PERCENTAGE';
 
@@ -11,6 +10,13 @@ export type FeeType = 'FIXED' | 'PERCENTAGE';
  * release before they can be selected and submitted.
  */
 export type FeeRecipient = string;
+
+/**
+ * Rounding codes are supplied by the backend rounding-type endpoint.
+ * Keep the value opaque so new backend-supported modes can be selected and
+ * submitted without changing this frontend type.
+ */
+export type FeeRounding = string;
 
 export interface IFeeSplit {
   recipient: FeeRecipient;
@@ -23,7 +29,7 @@ export interface IFeeTier {
   min: string;
   type: FeeType;
   value: string;
-  rounding: RateRounding;
+  rounding: FeeRounding;
   splits: IFeeSplit[];
 }
 
@@ -198,7 +204,7 @@ export interface ICurrentFeePolicyResponse {
       amountGte: number;
       type: FeeType;
       value: number;
-      rounding: RateRounding;
+      rounding: FeeRounding;
       feeSplitSet: {
         id: string;
         splits: {
@@ -267,7 +273,7 @@ export interface IRequestFeePolicyCreationApproval {
       amountGte: number;
       type: FeeType;
       value: number;
-      rounding: RateRounding;
+      rounding: FeeRounding;
       splitSetInfoList: {
         role: FeePolicyCreationSplitRole;
         type: FeeType;
