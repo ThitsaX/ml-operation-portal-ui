@@ -65,7 +65,6 @@ export const useGetFeeRecipientRoleNameList = (
   });
 
 export const useRequestFeeEngineChange = (
-  requestedBy: string,
   options?: UseMutationOptions<
     unknown,
     Error | IApiErrorResponse,
@@ -75,7 +74,7 @@ export const useRequestFeeEngineChange = (
   const queryClient = useQueryClient();
 
   return useMutation<unknown, Error | IApiErrorResponse, FeeEngineChange>(
-    (change) => requestFeeEngineChange(change, requestedBy),
+    (change) => requestFeeEngineChange(change),
     {
       ...options,
       onSuccess: async (data, variables, context) => {

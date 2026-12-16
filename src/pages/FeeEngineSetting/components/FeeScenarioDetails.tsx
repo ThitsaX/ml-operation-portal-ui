@@ -32,7 +32,6 @@ import {
   useGetFeePolicyScheduleList
 } from '@hooks/services/fee-engine';
 import {
-  type IFeeEngineData,
   type IFeePolicy,
   type IFeePolicySchedule,
   type IFeeScenario,
@@ -43,7 +42,6 @@ import { type IApiErrorResponse } from '@typescript/services';
 import FeePolicySummary from './FeePolicySummary';
 
 interface FeeScenarioDetailsProps {
-  data: IFeeEngineData;
   scenario: IFeeScenario;
   formatDate: (value: string) => string;
   formatLastUpdated: (value: string) => string;
@@ -61,7 +59,6 @@ interface FeeScenarioDetailsProps {
 }
 
 const FeeScenarioDetails = ({
-  data,
   scenario,
   formatDate,
   formatLastUpdated,
@@ -341,11 +338,6 @@ const FeeScenarioDetails = ({
               emptyText={t('ui.fe_no_schedules')}
               renderRow={(item) => {
                 const scheduleState = item.status;
-                const removalPending = data.requests.some(
-                  (request) =>
-                    request.change.action === 'REMOVE_SCHEDULE' &&
-                    request.change.data.scheduleId === item.id
-                );
                 return (
                   <Tr key={item.id}>
                     <Td>
@@ -380,13 +372,8 @@ const FeeScenarioDetails = ({
                         <Button
                           colorScheme="blue"
                           size="sm"
-                          isDisabled={removalPending}
                           onClick={() => onRemove(item)}>
-                          {t(
-                            removalPending
-                              ? 'ui.fe_removal_pending'
-                              : 'ui.fe_request_removal'
-                          )}
+                          {t('ui.fe_request_removal')}
                         </Button>
                       ) : (
                         '—'

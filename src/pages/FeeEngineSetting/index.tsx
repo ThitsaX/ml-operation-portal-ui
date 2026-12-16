@@ -34,7 +34,6 @@ import {
   useRequestFeeEngineChange
 } from '@hooks/services/fee-engine';
 import { type RootState } from '@store';
-import { useGetUserState } from '@store/hooks';
 import { useGetCurrencyList } from '@hooks/services/rate-policy';
 import {
   type FeeEngineChange,
@@ -56,7 +55,6 @@ const FeeEngineSetting = () => {
   const closeModal = () => {
     if (!pendingSubmission.current) setModal(null);
   };
-  const user = useGetUserState();
   const canRequestScenarioCreation = hasActionPermission(
     'RequestScenarioCreationApproval'
   );
@@ -103,9 +101,7 @@ const FeeEngineSetting = () => {
     isError,
     error
   } = useGetFeeEngineData();
-  const feeEngineRequest = useRequestFeeEngineChange(
-    user.data?.name || user.data?.email || t('ui.user')
-  );
+  const feeEngineRequest = useRequestFeeEngineChange();
   useEffect(() => {
     if (!isError) return;
     const description =
@@ -187,8 +183,7 @@ const FeeEngineSetting = () => {
     totalPages: 0,
     scenarios: [],
     policies: [],
-    schedules: [],
-    requests: []
+    schedules: []
   };
   const selectedScenario =
     routeScenario?.id === selectedScenarioId
@@ -257,7 +252,6 @@ const FeeEngineSetting = () => {
           ) : (
             <FeeScenarioDetails
               key={selectedScenario.id}
-              data={feeEngineData}
               scenario={selectedScenario}
               formatDate={formatDate}
               formatLastUpdated={formatLastUpdated}

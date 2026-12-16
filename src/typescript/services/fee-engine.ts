@@ -115,25 +115,12 @@ export type FeeEngineChange =
     }
   | { action: 'REMOVE_SCHEDULE'; data: { scheduleId: string } };
 
-export interface IFeeEngineRequest {
-  id: string;
-  target: string;
-  scenario: string;
-  currency: string;
-  requestedBy: string;
-  requestedAt: string;
-  effectiveAt: string | null;
-  status: 'PENDING';
-  change: FeeEngineChange;
-}
-
 export interface IFeeEngineData {
   total: number;
   totalPages: number;
   scenarios: IFeeScenario[];
   policies: IFeePolicy[];
   schedules: IFeeSchedule[];
-  requests: IFeeEngineRequest[];
 }
 
 export interface IFeeScenarioListItem {

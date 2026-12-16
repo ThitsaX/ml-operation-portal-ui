@@ -20,7 +20,6 @@ import { getErrorMessage } from '@helpers/errors';
 import { formatEpochToTZ } from '@helpers/dateHelper';
 import {
   defaultFeeTiers,
-  normalizeFeeRecipientRoles,
   validateFeeTiers
 } from '@helpers/fee-engine';
 import { parseScheduledDateTime } from '@helpers/settings-date';
@@ -99,23 +98,6 @@ const FeePolicyWizard = ({
     !roundingTypes.isLoading &&
     !roundingTypes.isError &&
     !!roundingTypes.data?.length;
-
-  useEffect(() => {
-    if (!recipientRolesReady || !draft.tiers.length) return;
-    const normalizedTiers = normalizeFeeRecipientRoles(
-      draft.tiers,
-      recipientRoles.data ?? []
-    );
-    const hasRecipientChanges = draft.tiers.some((tier, tierIndex) =>
-      tier.splits.some(
-        (split, splitIndex) =>
-          split.recipient !==
-          normalizedTiers[tierIndex].splits[splitIndex].recipient
-      )
-    );
-    if (hasRecipientChanges)
-      setDraft((value) => ({ ...value, tiers: normalizedTiers }));
-  }, [draft.tiers, recipientRoles.data, recipientRolesReady]);
 
   const isBusy = isSaving || isSubmitting;
   const updateDraft = (changes: Partial<IFeePolicyDraft>) => {

@@ -15,9 +15,7 @@ import {
   buildFeePolicyCreationRequest,
   defaultFeeTiers,
   formatFeeRecipientRoleLabel,
-  formatFeeRecipientRoleForCreation,
   getFeeRecipientOptions,
-  normalizeFeeRecipientRoles,
   getFeeSplitValueValidation,
   getFeeTierMinimumValidation,
   getFeeTierValueValidation,
@@ -95,53 +93,23 @@ it('uses readable fee role labels for recipient selectors', () => {
   expect(formatFeeRecipientRoleLabel('payerFeeCatalyst')).toBe('Payer Fee');
 });
 
-it('capitalizes backend role codes only for the creation payload', () => {
-  expect(formatFeeRecipientRoleForCreation('payeeFeeCatalyst')).toBe(
-    'PayeeFeeCatalyst'
-  );
-  expect(formatFeeRecipientRoleForCreation('merchantFeeCatalyst')).toBe(
-    'MerchantFeeCatalyst'
-  );
-});
-
-it('deduplicates recipient options by their display label while preserving the first role code', () => {
+it('preserves backend recipient values while formatting labels for display', () => {
   expect(
     getFeeRecipientOptions([
       'payerFeeCatalyst',
       'payeeFeeCatalyst',
       'schemeFeeCatalyst',
       'Payer Fee',
-      'Scheme Fee'
+      'Scheme Fee',
+      'payerFeeCatalyst'
     ])
   ).toEqual([
     { value: 'payerFeeCatalyst', label: 'Payer Fee' },
     { value: 'payeeFeeCatalyst', label: 'Payee Fee' },
-    { value: 'schemeFeeCatalyst', label: 'Scheme Fee' }
+    { value: 'schemeFeeCatalyst', label: 'Scheme Fee' },
+    { value: 'Payer Fee', label: 'Payer Fee' },
+    { value: 'Scheme Fee', label: 'Scheme Fee' }
   ]);
-});
-
-it('normalizes existing display values to the matching backend role codes', () => {
-  const tiers = normalizeFeeRecipientRoles(
-    [
-      {
-        min: '0',
-        type: 'PERCENTAGE',
-        value: '1',
-        rounding: 'DOWN',
-        splits: [
-          {
-            recipient: 'Payer Fee',
-            type: 'PERCENTAGE',
-            value: '100',
-            remainder: true
-          }
-        ]
-      }
-    ],
-    feeRecipientRoles
-  );
-
-  expect(tiers[0].splits[0].recipient).toBe('payerFeeCatalyst');
 });
 
 jest.mock('@helpers/api', () => {
@@ -326,7 +294,6 @@ describe('fee policy preview calculations', () => {
       'ui.fe_percentage_split_required'
     );
   });
-
 });
 
 describe('Fee request validation', () => {
@@ -356,8 +323,7 @@ describe('Fee request validation', () => {
             draft,
             recipientRoles: feeRecipientRoles
           }
-        },
-        'Admin'
+        }
       )
     ).rejects.toThrow('ui.fe_select_policy');
     draft.source = 'new';
@@ -368,20 +334,14 @@ describe('Fee request validation', () => {
       action: 'ASSIGN_POLICY' as const,
       data: { scenarioId: 'SC-102', draft, recipientRoles: feeRecipientRoles }
     };
-    await service.requestFeeEngineChange(change, 'Admin');
-    expect(
-      (await service.getFeeEngineData()).requests.some(
-        (item) => item.change.action === 'ASSIGN_POLICY'
-      )
-    ).toBe(false);
+    await service.requestFeeEngineChange(change);
     expect((await service.getFeeEngineData()).policies).toEqual(data.policies);
   });
 
   it('rejects schedule removals when schedule data is unavailable', async () => {
     await expect(
       service.requestFeeEngineChange(
-        { action: 'REMOVE_SCHEDULE', data: { scheduleId: 'FS-2' } },
-        'Admin'
+        { action: 'REMOVE_SCHEDULE', data: { scheduleId: 'FS-2' } }
       )
     ).rejects.toThrow('ui.fe_future_removal_only');
     expect((await service.getFeeEngineData()).schedules).toEqual([]);
@@ -587,17 +547,14 @@ describe('Scenario creation approval API', () => {
     };
     const post = scenarioPost();
     post.mockResolvedValueOnce({ data: undefined });
-    await service.requestFeeEngineChange(
-      {
-        action: 'CREATE_SCENARIO',
-        data: {
-          currency: payload.currency,
-          name: payload.scenarioName,
-          description: payload.description
-        }
-      },
-      'Admin'
-    );
+    await service.requestFeeEngineChange({
+      action: 'CREATE_SCENARIO',
+      data: {
+        currency: payload.currency,
+        name: payload.scenarioName,
+        description: payload.description
+      }
+    });
     expect(post).toHaveBeenLastCalledWith(
       '/secured/catalyst/requestScenarioCreationApproval',
       payload
@@ -613,11 +570,6 @@ describe('Scenario creation approval API', () => {
       secret: 'test-secret',
       payload
     });
-    expect(
-      (await service.getFeeEngineData()).requests.some(
-        (item) => item.change.action === 'CREATE_SCENARIO'
-      )
-    ).toBe(false);
   });
   it('propagates API failures and permits retry without a false local pending record', async () => {
     const post = scenarioPost();
@@ -1135,8 +1087,7 @@ it('sends Request Disable through the real deactivation API without changing act
     {
       action: 'SET_SCENARIO_STATUS',
       data: { scenarioId: scenario.id, enabled: false }
-    },
-    'Admin'
+    }
   );
   expect(post).toHaveBeenLastCalledWith(
     '/secured/catalyst/requestScenarioDeactivationApproval',
@@ -1150,12 +1101,6 @@ it('sends Request Disable through the real deactivation API without changing act
   expect(after.scenarios.find((row) => row.id === scenario.id)?.enabled).toBe(
     true
   );
-  expect(
-    after.requests.some(
-      (row) =>
-        row.change.action === 'SET_SCENARIO_STATUS' && !row.change.data.enabled
-    )
-  ).toBe(false);
 });
 
 describe('Fee scenario approval decision routing', () => {
@@ -1410,13 +1355,13 @@ describe('Fee policy creation draft mapping', () => {
             rounding: 'DOWN',
             splitSetInfoList: [
               {
-                role: 'PayerFeeCatalyst',
+                role: 'payerFeeCatalyst',
                 type: 'PERCENTAGE',
                 value: 50,
                 isRemainderRecipient: true
               },
               {
-                role: 'SchemeFeeCatalyst',
+                role: 'schemeFeeCatalyst',
                 type: 'PERCENTAGE',
                 value: 50,
                 isRemainderRecipient: false
@@ -1431,13 +1376,13 @@ describe('Fee policy creation draft mapping', () => {
             rounding: 'DOWN',
             splitSetInfoList: [
               {
-                role: 'PayerFeeCatalyst',
+                role: 'payerFeeCatalyst',
                 type: 'FIXED',
                 value: 5,
                 isRemainderRecipient: false
               },
               {
-                role: 'SchemeFeeCatalyst',
+                role: 'schemeFeeCatalyst',
                 type: 'FIXED',
                 value: 5,
                 isRemainderRecipient: false
@@ -1620,8 +1565,7 @@ it('sends Request Enable through activation approval without locally changing st
     {
       action: 'SET_SCENARIO_STATUS',
       data: { scenarioId: '917177295533522944', enabled: true }
-    },
-    'Admin'
+    }
   );
   expect(post).toHaveBeenLastCalledWith(
     '/secured/catalyst/requestScenarioActivationApproval',
@@ -1633,9 +1577,6 @@ it('sends Request Enable through activation approval without locally changing st
   );
   const after = await service.getFeeEngineData();
   expect(after.scenarios[0].enabled).toBe(false);
-  expect(
-    after.requests.some((row) => row.change.action === 'SET_SCENARIO_STATUS')
-  ).toBe(false);
 });
 
 describe('Currency-specific fee policy list API', () => {
