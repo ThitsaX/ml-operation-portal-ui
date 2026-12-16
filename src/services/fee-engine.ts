@@ -30,7 +30,6 @@ import {
   type FeeScheduleState,
   type IFeePolicy,
   type IFeeScenario,
-  type IFeeEngineRequest,
   type IRequestScenarioCreationApproval,
   type IRequestScenarioActivationApproval,
   type IRequestScenarioDeactivationApproval,
@@ -49,8 +48,7 @@ const previewData: IFeeEngineData = {
   totalPages: 0,
   scenarios: [],
   policies: [],
-  schedules: [],
-  requests: []
+  schedules: []
 };
 
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
@@ -664,16 +662,6 @@ const requestPolicyCreation = (
     )
   )
     throw new Error('ui.fe_schedule_conflict');
-  if (
-    draft.source === 'existing' &&
-    data.requests.some(
-      (item) =>
-        item.change.action === 'ASSIGN_POLICY' &&
-        item.change.data.scenarioId === scenario.id &&
-        item.effectiveAt === effectiveAt
-    )
-  )
-    throw new Error('ui.fe_duplicate_request');
   if (draft.source === 'existing')
     return requestFeePolicyAssignmentApproval({
       scenarioId: scenario.id,
@@ -694,8 +682,7 @@ const requestPolicyCreation = (
 };
 
 const createScheduleRemovalRequest = (
-  change: Extract<FeeEngineChange, { action: 'REMOVE_SCHEDULE' }>,
-  requestedBy: string
+  change: Extract<FeeEngineChange, { action: 'REMOVE_SCHEDULE' }>
 ) => {
   const data = previewData;
   const schedule = data.schedules.find(
@@ -714,50 +701,27 @@ const createScheduleRemovalRequest = (
     (item) => item.id === schedule.scenarioId
   );
   if (!scenario) throw new Error('ui.fe_scenario_not_found');
-  if (
-    data.requests.some(
-      (item) =>
-        item.change.action === 'REMOVE_SCHEDULE' &&
-        item.change.data.scheduleId === schedule.id
-    )
-  )
-    throw new Error('ui.fe_duplicate_request');
   const feePolicyName =
     data.policies.find((item) => item.id === schedule.policyId)?.name ??
     schedule.policyName ??
     schedule.policyId;
-  const request: IFeeEngineRequest = {
-    id: `FREQ-${Date.now()}-${data.requests.length + 1}`,
-    target: feePolicyName,
-    scenario: scenario.name,
-    currency: scenario.currency,
-    requestedBy,
-    requestedAt: new Date().toISOString(),
-    effectiveAt: null,
-    status: 'PENDING',
-    change: copy(change)
-  };
   return requestFeePolicyScheduleRemovalApproval({
     scenarioId: scenario.id,
     scenarioName: scenario.name,
     currency: scenario.currency,
     feePolicyName,
     policyScheduleId: schedule.id
-  }).then(() => {
-    data.requests.unshift(request);
-    return copy(request);
   });
 };
 
 export const requestFeeEngineChange = async (
-  change: FeeEngineChange,
-  requestedBy: string
+  change: FeeEngineChange
 ): Promise<unknown> => {
   if (change.action === 'CREATE_SCENARIO')
     return requestScenarioCreation(change);
 
   if (change.action === 'REMOVE_SCHEDULE')
-    return createScheduleRemovalRequest(change, requestedBy);
+    return createScheduleRemovalRequest(change);
 
   const scenario = previewData.scenarios.find(
     (item) => item.id === change.data.scenarioId

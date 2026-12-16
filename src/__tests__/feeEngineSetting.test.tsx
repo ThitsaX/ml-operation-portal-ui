@@ -310,11 +310,6 @@ describe('Fee Engine Setting UI', () => {
         'Scenario creation request submitted for approval.'
       )
     ).toBeTruthy();
-    expect(
-      (await feeEngineService.getFeeEngineData()).requests.some(
-        (item) => item.change.action === 'CREATE_SCENARIO'
-      )
-    ).toBe(false);
   });
 
   it('walks through policy creation, tests the distribution, and queues assignment', async () => {
@@ -443,11 +438,6 @@ describe('Fee Engine Setting UI', () => {
         })
       })
     );
-    expect(
-      (await feeEngineService.getFeeEngineData()).requests.some(
-        (item) => item.target === 'USD Preview Policy'
-      )
-    ).toBe(false);
   });
 });
 

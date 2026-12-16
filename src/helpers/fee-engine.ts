@@ -29,54 +29,16 @@ export const formatFeeRecipientRoleLabel = (role: string): string => {
     .join(' ');
 };
 
-export const formatFeeRecipientRoleForCreation = (role: string): string => {
-  const normalizedRole = role.trim();
-  return normalizedRole
-    ? `${normalizedRole.charAt(0).toUpperCase()}${normalizedRole.slice(1)}`
-    : normalizedRole;
-};
-
 export const getFeeRecipientOptions = (roles: string[]) => {
-  const optionsByLabel = new Map<
-    string,
-    { value: string; label: string }
-  >();
-  roles.forEach((role) => {
+  const seenValues = new Set<string>();
+  return roles.reduce<{ value: string; label: string }[]>((options, role) => {
     const value = role.trim();
-    if (!value) return;
+    if (!value || seenValues.has(value)) return options;
+    seenValues.add(value);
     const label = formatFeeRecipientRoleLabel(value);
-    const labelKey = label.toLocaleLowerCase();
-    if (!optionsByLabel.has(labelKey))
-      optionsByLabel.set(labelKey, { value, label });
-  });
-  return Array.from(optionsByLabel.values());
-};
-
-export const normalizeFeeRecipientRoles = (
-  tiers: IFeeTier[],
-  roles: string[]
-): IFeeTier[] => {
-  const options = getFeeRecipientOptions(roles);
-  const roleByValue = new Map(
-    options.map((option) => [option.value.toLocaleLowerCase(), option.value])
-  );
-  const roleByLabel = new Map(
-    options.map((option) => [option.label.toLocaleLowerCase(), option.value])
-  );
-
-  return tiers.map((tier) => ({
-    ...tier,
-    splits: tier.splits.map((split) => {
-      const value = split.recipient.trim();
-      const canonicalRole =
-        roleByValue.get(value.toLocaleLowerCase()) ??
-        roleByLabel.get(value.toLocaleLowerCase()) ??
-        roleByLabel.get(formatFeeRecipientRoleLabel(value).toLocaleLowerCase());
-      return canonicalRole
-        ? { ...split, recipient: canonicalRole }
-        : split;
-    })
-  }));
+    options.push({ value, label });
+    return options;
+  }, []);
 };
 
 // The agreed reference uses two MMK minor units; Intl formatting can use zero.
@@ -469,7 +431,7 @@ export const buildFeePolicyCreationRequest = (
         value: feePolicyApiNumber(tier.value),
         rounding: tier.rounding,
         splitSetInfoList: tier.splits.map((split) => ({
-          role: formatFeeRecipientRoleForCreation(split.recipient),
+          role: split.recipient,
           type: split.type,
           value: feePolicyApiNumber(split.value),
           isRemainderRecipient:
