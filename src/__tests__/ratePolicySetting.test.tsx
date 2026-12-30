@@ -18,7 +18,7 @@ import '@locales';
 import theme from '@theme';
 import { formatEpochToTZ } from '@helpers/dateHelper';
 import { hasActionPermission } from '@helpers/permissions';
-import * as ratePolicyService from '@services/rate-policy';
+import * as ratePolicyService from '@services/catalyst-options';
 import RatePolicySetting from '../pages/RatePolicySetting';
 import { type RatePolicyChange } from '@typescript/services/rate-policy';
 import { createRatePolicySampleData } from '../pages/RatePolicySetting/development-data';

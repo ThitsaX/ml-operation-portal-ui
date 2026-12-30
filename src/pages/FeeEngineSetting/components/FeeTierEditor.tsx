@@ -20,7 +20,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import Decimal from 'decimal.js';
 import CustomSelect from '@components/interface/CustomSelect';
-import { useGetRoundingTypeList } from '@hooks/services/rate-policy';
+import { useGetRoundingTypeList } from '@hooks/services/catalyst-options';
 import { useGetFeeRecipientRoleNameList } from '@hooks/services/fee-engine';
 import {
   defaultFeeTiers,

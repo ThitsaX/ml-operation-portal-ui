@@ -5,7 +5,8 @@ import { axiosErrorHandler, getErrorMessageByCode } from '@helpers/errors';
 import { store } from '@store';
 import { type IApiErrorResponse } from '@typescript/services';
 import { type AxiosError } from 'axios';
-const getRatePolicyOptionList = async (uri: string): Promise<string[]> => {
+
+const getCatalystOptionList = async (uri: string): Promise<string[]> => {
   const {
     user: { auth }
   } = store.getState();
@@ -31,7 +32,10 @@ const getRatePolicyOptionList = async (uri: string): Promise<string[]> => {
 };
 
 export const getCurrencyList = async (): Promise<string[]> =>
-  getRatePolicyOptionList(routes.getCurrencyList);
+  getCatalystOptionList(routes.getCurrencyList);
+
+export const getSchemeLevelCurrencyList = async (): Promise<string[]> =>
+  getCatalystOptionList(routes.getSchemeLevelCurrencyList);
 
 export const getRoundingTypeList = async (): Promise<string[]> =>
-  getRatePolicyOptionList(routes.getRoundingTypeList);
+  getCatalystOptionList(routes.getRoundingTypeList);

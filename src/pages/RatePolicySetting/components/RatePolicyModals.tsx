@@ -23,7 +23,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   useGetCurrencyList,
   useGetRoundingTypeList
-} from '@hooks/services/rate-policy';
+} from '@hooks/services/catalyst-options';
 import SettingsFormModal from '@components/interface/Settings/SettingsFormModal';
 import {
   createRatePolicySchema,

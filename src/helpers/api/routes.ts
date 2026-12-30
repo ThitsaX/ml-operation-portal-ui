@@ -138,6 +138,7 @@ export const privateRoutes = {
   calculateFee: '/secured/catalyst/calculateFee',
   calculateFeeWithPolicy: '/secured/catalyst/calculateFeeWithPolicy',
   getCurrencyList: '/secured/catalyst/getCurrencyList',
+  getSchemeLevelCurrencyList: '/secured/catalyst/getSchemeLevelCurrencyList',
   getRoundingTypeList: '/secured/catalyst/getRoundingTypeList',
   getSchemeLevelSplitParticipantRoleNameList: '/secured/catalyst/getSchemeLevelSplitParticipantRoleNameList',
   requestScenarioDeactivationApproval: '/secured/catalyst/requestScenarioDeactivationApproval',

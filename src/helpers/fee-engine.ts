@@ -156,9 +156,9 @@ export const defaultFeeTiers = (
   const roles = Array.from(
     new Set(recipientRoles.map((role) => role.trim()).filter(Boolean))
   );
-  const defaultRounding = roundingTypes
-    .find((rounding) => rounding.trim())
-    ?.trim();
+  const defaultRounding =
+    roundingTypes.find((rounding) => rounding.trim() === 'DOWN')?.trim() ??
+    roundingTypes.find((rounding) => rounding.trim())?.trim();
   if (!roles.length || !defaultRounding) return [];
 
   // Keep the standard roles in their established display order, then include
