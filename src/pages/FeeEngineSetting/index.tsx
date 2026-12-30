@@ -24,6 +24,7 @@ import { ITimezoneOption } from 'react-timezone-select';
 import { FiPlus } from 'react-icons/fi';
 import { getErrorMessage } from '@helpers/errors';
 import { hasActionPermission } from '@helpers/permissions';
+import { getFeeScenarioId, isFeeScenarioEnabled } from '@helpers/fee-engine';
 import { type IApiErrorResponse } from '@typescript/services';
 import { formatEpochToTZ } from '@helpers/dateHelper';
 import CustomSelect from '@components/interface/CustomSelect';
@@ -31,6 +32,7 @@ import SettingsTable from '@components/interface/Settings/SettingsTable';
 import ConfirmDialog from '@components/interface/ConfirmationDialog';
 import {
   useGetFeeEngineData,
+  useGetFeeScenarioDetails,
   useRequestFeeEngineChange
 } from '@hooks/services/fee-engine';
 import { type RootState } from '@store';
@@ -47,6 +49,21 @@ import FeePolicyDetailsModal from './components/FeePolicyDetailsModal';
 import FeePolicyWizard from './components/FeePolicyWizard';
 
 import SettingsPage from '@components/interface/Settings/SettingsPage';
+
+const getSelectedScenario = (
+  scenarioId: string | null,
+  scenarioDetails?: IFeeScenario
+): IFeeScenario | undefined => {
+  if (scenarioDetails) return scenarioDetails;
+  if (!scenarioId) return undefined;
+  return {
+    id: scenarioId,
+    name: '',
+    currency: '',
+    description: '',
+    active: undefined
+  };
+};
 
 const FeeEngineSetting = () => {
   const { t } = useTranslation();
@@ -79,8 +96,6 @@ const FeeEngineSetting = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedScenarioId = searchParams.get('scenario');
-  const routeScenario = (location.state as { scenario?: IFeeScenario } | null)
-    ?.scenario;
   const [scenarioSearch, setScenarioSearch] = useState('');
   const [currencyFilter, setCurrencyFilter] = useState('All');
   const [scenarioStatusFilter, setScenarioStatusFilter] = useState<
@@ -101,7 +116,16 @@ const FeeEngineSetting = () => {
     isError,
     error
   } = useGetFeeEngineData();
+
+  const scenarioDetailQuery = useGetFeeScenarioDetails(
+    selectedScenarioId ?? ''
+  );
   const feeEngineRequest = useRequestFeeEngineChange();
+  const refreshScenarioDetails = async (): Promise<boolean> => {
+    const result = await scenarioDetailQuery.refetch();
+    return !result.isError;
+  };
+
   useEffect(() => {
     if (!isError) return;
     const description =
@@ -116,6 +140,26 @@ const FeeEngineSetting = () => {
       isClosable: true
     });
   }, [error, isError, t, toast]);
+
+  useEffect(() => {
+    if (!scenarioDetailQuery.isError || !selectedScenarioId) return;
+    toast({
+      title: t('ui.error'),
+      position: 'top',
+      description:
+        getErrorMessage(scenarioDetailQuery.error as IApiErrorResponse) ||
+        t('ui.fe_load_failed'),
+      status: 'error',
+      duration: 3000,
+      isClosable: true
+    });
+  }, [
+    scenarioDetailQuery.error,
+    scenarioDetailQuery.isError,
+    selectedScenarioId,
+    t,
+    toast
+  ]);
 
   const formatDate = (value: string) =>
     formatEpochToTZ(Date.parse(value), timezone, 'YYYY-MM-DDTHH:mm:ssZ');
@@ -185,22 +229,12 @@ const FeeEngineSetting = () => {
     policies: [],
     schedules: []
   };
-  const selectedScenario =
-    routeScenario?.id === selectedScenarioId
-      ? routeScenario
-      : feeEngineData.scenarios.find((item) => item.id === selectedScenarioId);
-  useEffect(() => {
-    if (selectedScenarioId && !selectedScenario && !isLoading && !isError) {
-      toast({
-        title: t('ui.error'),
-        position: 'top',
-        description: t('ui.fe_scenario_not_found'),
-        status: 'error',
-        duration: 3000,
-        isClosable: true
-      });
-    }
-  }, [isError, isLoading, selectedScenario, selectedScenarioId, t, toast]);
+  const scenarioDetails = scenarioDetailQuery.data;
+  const selectedScenario = getSelectedScenario(
+    selectedScenarioId,
+    scenarioDetails
+  );
+  const selectedScenarioEnabled = isFeeScenarioEnabled(selectedScenario);
   const inspectedPolicy = feeEngineData.policies.find(
     (item) => item.id === inspectedSchedule?.policyId
   );
@@ -208,13 +242,13 @@ const FeeEngineSetting = () => {
     .filter(
       (item) =>
         (scenarioStatusFilter === 'ALL' ||
-          item.enabled === (scenarioStatusFilter === 'true')) &&
+          item.active === (scenarioStatusFilter === 'true')) &&
         (currencyFilter === 'All' || item.currency === currencyFilter) &&
         `${item.name} ${item.id}`
           .toLowerCase()
           .includes(scenarioSearch.trim().toLowerCase())
     )
-    .sort((left, right) => Number(right.enabled) - Number(left.enabled));
+    .sort((left, right) => Number(right.active) - Number(left.active));
 
   return (
     <SettingsPage
@@ -242,7 +276,7 @@ const FeeEngineSetting = () => {
                 handleFeeEngineChange({
                   action: 'ASSIGN_POLICY',
                   data: {
-                    scenarioId: selectedScenario.id,
+                    scenarioId: getFeeScenarioId(selectedScenario),
                     draft,
                     recipientRoles
                   }
@@ -253,6 +287,11 @@ const FeeEngineSetting = () => {
             <FeeScenarioDetails
               key={selectedScenario.id}
               scenario={selectedScenario}
+              isScenarioStatusReady={!!scenarioDetails}
+              canChangeScenarioStatus={
+                !!scenarioDetails && !scenarioDetailQuery.isError
+              }
+              onRefreshScenario={refreshScenarioDetails}
               formatDate={formatDate}
               formatLastUpdated={formatLastUpdated}
               timezoneLabel={selectedTimezone.label}
@@ -260,8 +299,12 @@ const FeeEngineSetting = () => {
                 setSearchParams({});
                 setWizard(false);
               }}
-              onAssign={() => setWizard(true)}
-              canRequestFeePolicyCreation={canRequestFeePolicyCreation}
+              onAssign={() => {
+                if (scenarioDetails) setWizard(true);
+              }}
+              canRequestFeePolicyCreation={
+                canRequestFeePolicyCreation && !!scenarioDetails
+              }
               canRequestFeePolicyScheduleRemoval={
                 canRequestFeePolicyScheduleRemoval
               }
@@ -282,23 +325,6 @@ const FeeEngineSetting = () => {
               }}
             />
           )
-        ) : selectedScenarioId ? (
-          <Stack spacing={6} w="full">
-            <Heading fontSize="2xl" fontWeight="bold">
-              {selectedScenarioId}
-            </Heading>
-            <Box
-              borderWidth="1px"
-              borderColor="gray.200"
-              borderRadius="lg"
-              p={6}>
-              <Text color="gray.600">
-                {isLoading
-                  ? t('ui.fe_loading_scenario')
-                  : t('ui.fe_scenario_not_found')}
-              </Text>
-            </Box>
-          </Stack>
         ) : (
           <>
             <Flex
@@ -420,7 +446,7 @@ const FeeEngineSetting = () => {
                   ),
                   id: 'status',
                   accessor: (item: IFeeScenario) =>
-                    t(item.enabled ? 'ui.fe_enabled' : 'ui.fe_disabled')
+                    t(item.active ? 'ui.fe_enabled' : 'ui.fe_disabled')
                 },
                 { Header: t('ui.fe_action'), id: 'action', disableSortBy: true }
               ]}
@@ -440,7 +466,7 @@ const FeeEngineSetting = () => {
                   <Td textAlign="center">{item.currency}</Td>
                   <Td textAlign="center">
                     <Text fontWeight="medium">
-                      {t(item.enabled ? 'ui.fe_enabled' : 'ui.fe_disabled')}
+                      {t(item.active ? 'ui.fe_enabled' : 'ui.fe_disabled')}
                     </Text>
                   </Td>
                   <Td>
@@ -449,8 +475,7 @@ const FeeEngineSetting = () => {
                       colorScheme="blue"
                       onClick={() => {
                         navigate(
-                          `${location.pathname}?scenario=${encodeURIComponent(item.id)}`,
-                          { state: { scenario: item } }
+                          `${location.pathname}?scenario=${encodeURIComponent(item.id)}`
                         );
                         setWizard(false);
                       }}>
@@ -477,7 +502,7 @@ const FeeEngineSetting = () => {
             t(
               modal === 'remove'
                 ? 'ui.fe_request_removal'
-                : selectedScenario?.enabled
+                : selectedScenarioEnabled
                   ? 'ui.fe_request_disable'
                   : 'ui.fe_request_enable'
             )
@@ -496,8 +521,8 @@ const FeeEngineSetting = () => {
                 await handleFeeEngineChange({
                   action: 'SET_SCENARIO_STATUS',
                   data: {
-                    scenarioId: selectedScenario.id,
-                    enabled: !selectedScenario.enabled
+                    scenarioId: getFeeScenarioId(selectedScenario),
+                    enabled: !selectedScenarioEnabled
                   }
                 });
             } catch (error) {

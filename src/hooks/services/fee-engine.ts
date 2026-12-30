@@ -6,6 +6,7 @@ import {
   templatizeFeePolicy,
   getFeePolicyList,
   getFeeApprovalList,
+  getFeeScenarioDetails,
   getCurrentFeePolicy,
   getFeePolicyScheduleList,
   calculateScenarioFee,
@@ -27,6 +28,7 @@ import {
   type IFeeApproval,
   type IFeePolicyScheduleList,
   type IFeePolicy,
+  type IFeeScenario,
   type ICalculateFeeRequest,
   type ICalculateFeeWithPolicyRequest,
   type IFeeCalculationResult
@@ -52,6 +54,17 @@ export const useGetFeeEngineData = (
   useQuery<IFeeEngineData, IApiErrorResponse>({
     queryKey: ['getFeeEngineData'],
     queryFn: getFeeEngineData,
+    ...options
+  });
+
+export const useGetFeeScenarioDetails = (
+  scenarioId: string,
+  options?: UseQueryOptions<IFeeScenario, IApiErrorResponse>
+) =>
+  useQuery<IFeeScenario, IApiErrorResponse>({
+    queryKey: ['getFeeScenarioDetails', scenarioId],
+    queryFn: () => getFeeScenarioDetails(scenarioId),
+    enabled: !!scenarioId,
     ...options
   });
 

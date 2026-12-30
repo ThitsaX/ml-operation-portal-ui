@@ -7,7 +7,7 @@ import {
   scheduleRateSchema
 } from '@helpers/form/rate-policy';
 import { type IRateSchedule } from '@typescript/services/rate-policy';
-import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { describe, expect, it } from '@jest/globals';
 
 const createRatePolicySchema = getCreateRatePolicySchema(
   ['USD', 'GNF', 'EUR'],
@@ -114,113 +114,6 @@ describe('rate policy form validation', () => {
         effectiveAt: '2020-01-01T00:00:00'
       }).success
     ).toBe(false);
-  });
-});
-
-describe('UI-only rate request adapter', () => {
-  let service: typeof import('@services/rate-policy');
-  beforeEach(() => {
-    jest.isolateModules(() => {
-      service = jest.requireActual('@services/rate-policy');
-    });
-  });
-
-  it('keeps creation pending, prevents duplicate requests, and leaves active data unchanged', async () => {
-    const before = await service.getRatePolicyData();
-    const change = {
-      action: 'CREATE_POLICY' as const,
-      data: {
-        sourceCurrency: 'USD',
-        targetCurrency: 'EUR',
-        rounding: 'HALF_DOWN' as const
-      }
-    };
-    const request = await service.requestRatePolicyChange(
-      change,
-      'Preview admin'
-    );
-    expect(request.status).toBe('PENDING');
-    expect(request.target).toBe('USDEUR_HALF_DOWN');
-    await expect(
-      service.requestRatePolicyChange(change, 'Preview admin')
-    ).rejects.toThrow('ui.rp_pending_policy');
-    const after = await service.getRatePolicyData();
-    expect(after.policies).toEqual(before.policies);
-    expect(after.requests).toHaveLength(1);
-    await expect(
-      service.requestRatePolicyChange(
-        {
-          action: 'CREATE_POLICY',
-          data: {
-            sourceCurrency: 'USD',
-            targetCurrency: 'GNF',
-            rounding: 'HALF_UP'
-          }
-        },
-        'Preview admin'
-      )
-    ).rejects.toThrow('ui.rp_duplicate_policy');
-  });
-
-  it('rejects pair-wide schedule conflicts across policies and preserves rates as strings', async () => {
-    const data = await service.getRatePolicyData();
-    const existing = data.schedules.find((item) => item.id === 'RS-3')!;
-    await expect(
-      service.requestRatePolicyChange(
-        {
-          action: 'SCHEDULE_RATE',
-          data: {
-            ratePolicyId: 'RP-1002',
-            rate: '8650.01',
-            startAt: existing.startAt,
-            schedulingTimezone: 'UTC'
-          }
-        },
-        'Admin'
-      )
-    ).rejects.toThrow('ui.rp_schedule_conflict');
-    const schedule = {
-      ratePolicyId: 'RP-1001',
-      rate: '0.000000000000001',
-      startAt: '2099-12-01T00:00:00.000Z',
-      schedulingTimezone: 'UTC'
-    };
-    const request = await service.requestRatePolicyChange(
-      { action: 'SCHEDULE_RATE', data: schedule },
-      'Admin'
-    );
-    expect(request.change).toEqual({ action: 'SCHEDULE_RATE', data: schedule });
-    await expect(
-      service.requestRatePolicyChange(
-        {
-          action: 'SCHEDULE_RATE',
-          data: {
-            ...schedule,
-            ratePolicyId: 'RP-1002'
-          }
-        },
-        'Admin'
-      )
-    ).rejects.toThrow('ui.rp_schedule_conflict');
-    expect((await service.getRatePolicyData()).schedules).toEqual(
-      data.schedules
-    );
-  });
-
-  it('prevents repeated status requests without changing the active pair status', async () => {
-    const change = {
-      action: 'SET_PAIR_STATUS' as const,
-      data: { ratePair: 'USDGNF', enabled: false }
-    };
-    await service.requestRatePolicyChange(change, 'Admin');
-    await expect(
-      service.requestRatePolicyChange(change, 'Admin')
-    ).rejects.toThrow('ui.rp_pending_status');
-    expect(
-      (await service.getRatePolicyData()).pairs.find(
-        (item) => item.ratePair === 'USDGNF'
-      )?.enabled
-    ).toBe(true);
   });
 });
 

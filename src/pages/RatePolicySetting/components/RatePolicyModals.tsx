@@ -3,6 +3,7 @@
 import {
   Alert,
   AlertIcon,
+  Button,
   FormControl,
   FormErrorMessage,
   FormHelperText,
@@ -18,7 +19,7 @@ import { useTranslation } from 'react-i18next';
 import CustomSelect from '@components/interface/CustomSelect';
 import { CustomDateTimePicker } from '@components/interface/CustomDateTimePicker';
 import TimezoneSelect from '@components/interface/TimezoneSelect';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   useGetCurrencyList,
   useGetRoundingTypeList
@@ -47,9 +48,13 @@ interface CreateRatePolicyModalProps extends RatePolicyModalProps {
   data: IRatePolicyData;
 }
 
-interface ScheduleRateModalProps extends RatePolicyModalProps {
+interface ScheduleRateModalProps extends Omit<
+  RatePolicyModalProps,
+  'onSubmit'
+> {
   policy: IRatePolicy;
   timezone: string;
+  onSubmit?: RatePolicyModalProps['onSubmit'];
 }
 
 export const CreateRatePolicyModal = ({
@@ -100,17 +105,26 @@ export const CreateRatePolicyModal = ({
     if (currencyList.length) {
       const source = currencyList.includes(getValues('sourceCurrency'))
         ? getValues('sourceCurrency')
-        : currencyList[0];
+        : currencyList.includes('USD')
+          ? 'USD'
+          : currencyList[0];
+      const defaultTarget =
+        source !== 'GNF' && currencyList.includes('GNF')
+          ? 'GNF'
+          : (currencyList.find((currency) => currency !== source) ?? '');
       const target =
         currencyList.includes(getValues('targetCurrency')) &&
         getValues('targetCurrency') !== source
           ? getValues('targetCurrency')
-          : (currencyList.find((currency) => currency !== source) ?? '');
+          : defaultTarget;
       setValue('sourceCurrency', source, { shouldValidate: true });
       setValue('targetCurrency', target, { shouldValidate: true });
     }
     if (roundingList.length && !roundingList.includes(getValues('rounding'))) {
-      setValue('rounding', roundingList[0] as ICreateRatePolicy['rounding'], {
+      const rounding = roundingList.includes('HALF_DOWN')
+        ? 'HALF_DOWN'
+        : (roundingList[0] as ICreateRatePolicy['rounding']);
+      setValue('rounding', rounding, {
         shouldValidate: true
       });
     }
@@ -118,8 +132,9 @@ export const CreateRatePolicyModal = ({
   const values = watch();
   const pair = values.sourceCurrency + values.targetCurrency;
   const name =
-    values.sourceCurrency &&
-    values.targetCurrency &&
+    currencyList.includes(values.sourceCurrency) &&
+    currencyList.includes(values.targetCurrency) &&
+    roundingList.includes(values.rounding) &&
     values.sourceCurrency !== values.targetCurrency
       ? `${pair}_${values.rounding}`
       : '';
@@ -162,6 +177,17 @@ export const CreateRatePolicyModal = ({
         <Alert status={currencies.isError ? 'error' : 'info'} borderRadius="md">
           <AlertIcon />
           {t(currencies.isError ? 'ui.load_failed' : 'ui.no_data_found')}
+          {currencies.isError && (
+            <Button
+              ms="auto"
+              size="sm"
+              colorScheme="blue"
+              variant="outline"
+              isLoading={currencies.isFetching}
+              onClick={() => void currencies.refetch()}>
+              {t('ui.rp_retry')}
+            </Button>
+          )}
         </Alert>
       )}
       {(roundingTypes.isError ||
@@ -170,16 +196,28 @@ export const CreateRatePolicyModal = ({
           status={roundingTypes.isError ? 'error' : 'info'}
           borderRadius="md">
           <AlertIcon />
-          {t(roundingTypes.isError ? 'ui.rp_load_failed' : 'ui.no_data_found')}
+          {t(roundingTypes.isError ? 'ui.load_failed' : 'ui.no_data_found')}
+          {roundingTypes.isError && (
+            <Button
+              ms="auto"
+              size="sm"
+              colorScheme="blue"
+              variant="outline"
+              isLoading={roundingTypes.isFetching}
+              onClick={() => void roundingTypes.refetch()}>
+              {t('ui.rp_retry')}
+            </Button>
+          )}
         </Alert>
       )}
-      <Text color="gray.600" fontSize="sm">
+      <Text fontSize="sm" color="gray.600">
         {t('ui.rp_create_description')}
       </Text>
       <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
         {(['sourceCurrency', 'targetCurrency'] as const).map((fieldName) => (
           <FormControl
             key={fieldName}
+            id={`rate-policy-${fieldName}`}
             isRequired
             isInvalid={!!errors[fieldName]}>
             <FormLabel>
@@ -194,6 +232,7 @@ export const CreateRatePolicyModal = ({
               control={control}
               render={({ field }) => (
                 <CustomSelect
+                  inputId={`rate-policy-${fieldName}`}
                   options={currencyOptions}
                   menuPortalTarget
                   menuPlacement="auto"
@@ -217,13 +256,17 @@ export const CreateRatePolicyModal = ({
           </FormControl>
         ))}
       </SimpleGrid>
-      <FormControl isRequired isInvalid={!!errors.rounding}>
+      <FormControl
+        id="rate-policy-rounding"
+        isRequired
+        isInvalid={!!errors.rounding}>
         <FormLabel>{t('ui.rp_rounding')}</FormLabel>
         <Controller
           name="rounding"
           control={control}
           render={({ field }) => (
             <CustomSelect
+              inputId="rate-policy-rounding"
               options={roundingOptions}
               isLoading={roundingTypes.isFetching}
               isDisabled={isSaving || roundingUnavailable}
@@ -267,6 +310,7 @@ export const ScheduleRateModal = ({
   isSaving
 }: ScheduleRateModalProps) => {
   const { t } = useTranslation();
+  const [modalContent, setModalContent] = useState<HTMLElement | null>(null);
   const {
     control,
     register,
@@ -283,6 +327,7 @@ export const ScheduleRateModal = ({
   const errorText = (key?: string) =>
     key ? t(key, { defaultValue: t('ui.rp_request_failed') }) : '';
   const handleSchedulePolicySubmit = handleSubmit(async (form) => {
+    if (!onSubmit) return;
     const startAt = parseScheduledDateTime(form.effectiveAt, form.timezone);
     if (!startAt) {
       setError('effectiveAt', { message: 'ui.rp_future_required' });
@@ -308,81 +353,124 @@ export const ScheduleRateModal = ({
   return (
     <SettingsFormModal
       title={t('ui.rp_schedule_updated_rate')}
+      size="2xl"
+      bodySpacing={2}
       submitLabel={t('ui.rp_request_approval')}
       onClose={onClose}
       onSubmit={handleSchedulePolicySubmit}
-      isSaving={isSaving || isSubmitting}>
-      <Text color="gray.600" fontSize="sm">
+      contentRef={setModalContent}
+      isSaving={isSaving || isSubmitting}
+      isSubmitDisabled={!onSubmit}>
+      <Text fontSize="sm" color="gray.600">
         {t('ui.rp_schedule_description')}
       </Text>
-      <Stack bg="gray.50" borderRadius="md" p={3} spacing={1}>
-        <Text fontWeight="semibold">{policy.name}</Text>
-        <Text fontSize="sm">
-          {policy.ratePair} · {policy.id} · {policy.rounding}
+      <Stack
+        spacing={0.5}
+        bg="gray.50"
+        borderRadius="md"
+        px={3}
+        py={2}
+        minW={0}>
+        <Text fontWeight="semibold" lineHeight="short" overflowWrap="anywhere">
+          {policy.name}
+        </Text>
+        <Text
+          fontSize="sm"
+          lineHeight="short"
+          color="gray.600"
+          overflowWrap="anywhere">
+          {policy.ratePair} · {t('ui.rp_policy_id_label')} {policy.id}
+        </Text>
+        <Text
+          fontSize="sm"
+          lineHeight="short"
+          color="gray.600"
+          overflowWrap="anywhere">
+          {t('ui.rp_rounding_label')}: {policy.rounding}
         </Text>
       </Stack>
-      <FormControl isRequired isInvalid={!!errors.rate}>
-        <FormLabel htmlFor="updated-rate">{t('ui.rp_updated_rate')}</FormLabel>
-        <Input
-          id="updated-rate"
-          inputMode="decimal"
-          placeholder={t('ui.rp_rate_placeholder')}
-          {...register('rate')}
-          isDisabled={isSaving}
-        />
-        <FormHelperText>{t('ui.rp_rate_hint')}</FormHelperText>
-        <FormErrorMessage>{errorText(errors.rate?.message)}</FormErrorMessage>
-      </FormControl>
-      <FormControl isRequired isInvalid={!!errors.effectiveAt}>
-        <FormLabel>{t('ui.rp_effective_at')}</FormLabel>
-        <Controller
-          name="effectiveAt"
-          control={control}
-          render={({ field }) => (
-            <CustomDateTimePicker
-              value={field.value}
-              onChange={(event) => {
-                field.onChange(event.target.value);
-                void trigger(['effectiveAt', 'timezone']);
-              }}
-              onBlur={field.onBlur}
-              disabled={isSaving}
-            />
-          )}
-        />
-        <FormErrorMessage>
-          {errorText(errors.effectiveAt?.message)}
-        </FormErrorMessage>
-      </FormControl>
-      <FormControl
-        isRequired
-        isInvalid={!!errors.timezone}
-        isDisabled={isSaving}>
-        <FormLabel>{t('ui.rp_scheduling_timezone')}</FormLabel>
-        <Controller
-          name="timezone"
-          control={control}
-          render={({ field }) => (
-            <TimezoneSelect
+      <Stack spacing={3}>
+        <Stack spacing={3}>
+          <FormControl isRequired isInvalid={!!errors.rate}>
+            <FormLabel htmlFor="updated-rate">
+              {t('ui.rp_updated_rate')}
+            </FormLabel>
+            <Input
+              id="updated-rate"
+              w="full"
+              inputMode="decimal"
+              placeholder={t('ui.rp_rate_placeholder')}
+              {...register('rate')}
               isDisabled={isSaving}
-              value={field.value}
-              date={
-                new Date(
-                  parseScheduledDateTime(watch('effectiveAt'), field.value) ??
-                    Date.now()
-                )
-              }
-              onChange={(option) => {
-                field.onChange(option.value);
-                void trigger(['effectiveAt', 'timezone']);
-              }}
             />
-          )}
-        />
-        <FormErrorMessage>
-          {errorText(errors.timezone?.message)}
-        </FormErrorMessage>
-      </FormControl>
+            <FormHelperText>{t('ui.rp_rate_hint')}</FormHelperText>
+            <FormErrorMessage>
+              {errorText(errors.rate?.message)}
+            </FormErrorMessage>
+          </FormControl>
+          <FormControl isRequired isInvalid={!!errors.effectiveAt}>
+            <FormLabel htmlFor="rate-effective-at">
+              {t('ui.rp_effective_at')}
+            </FormLabel>
+            <Controller
+              name="effectiveAt"
+              control={control}
+              render={({ field }) => (
+                <CustomDateTimePicker
+                  id="rate-effective-at"
+                  menuPortalTarget={modalContent ?? undefined}
+                  portalPopover
+                  value={field.value}
+                  onChange={(event) => {
+                    field.onChange(event.target.value);
+                    void trigger(['effectiveAt', 'timezone']);
+                  }}
+                  onBlur={field.onBlur}
+                  disabled={isSaving}
+                />
+              )}
+            />
+            <FormErrorMessage>
+              {errorText(errors.effectiveAt?.message)}
+            </FormErrorMessage>
+          </FormControl>
+        </Stack>
+        <FormControl
+          id="rate-scheduling-timezone"
+          isRequired
+          isInvalid={!!errors.timezone}
+          isDisabled={isSaving}>
+          <FormLabel htmlFor="rate-scheduling-timezone">
+            {t('ui.rp_scheduling_timezone')}
+          </FormLabel>
+          <Controller
+            name="timezone"
+            control={control}
+            render={({ field }) => (
+              <TimezoneSelect
+                id="rate-scheduling-timezone"
+                menuPortalTarget={modalContent ?? undefined}
+                menuPlacement="top"
+                isDisabled={isSaving}
+                value={field.value}
+                date={
+                  new Date(
+                    parseScheduledDateTime(watch('effectiveAt'), field.value) ??
+                      Date.now()
+                  )
+                }
+                onChange={(option) => {
+                  field.onChange(option.value);
+                  void trigger(['effectiveAt', 'timezone']);
+                }}
+              />
+            )}
+          />
+          <FormErrorMessage>
+            {errorText(errors.timezone?.message)}
+          </FormErrorMessage>
+        </FormControl>
+      </Stack>
       {errors.root?.message && (
         <Alert status="error" borderRadius="md">
           <AlertIcon />

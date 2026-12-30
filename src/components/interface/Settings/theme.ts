@@ -7,7 +7,10 @@ export const modalTheme = {
         borderRadius: 'lg',
         boxShadow: 'xl',
         w: 'calc(100vw - 2rem)',
-        maxH: 'calc(100vh - 2rem)'
+        maxH: 'calc(100vh - 2rem)',
+        '@supports (height: 100dvh)': {
+          maxH: 'calc(100dvh - 2rem)'
+        }
       },
       footer: {
         gap: 3,
@@ -30,7 +33,7 @@ export const tableTheme = {
         fontWeight: 'bold',
         lineHeight: 4,
         letterSpacing: 'wider',
-        textTransform: 'capitalize',
+        textTransform: 'none',
         color: 'gray.600',
         borderBottomWidth: '1px',
         borderColor: 'gray.100'

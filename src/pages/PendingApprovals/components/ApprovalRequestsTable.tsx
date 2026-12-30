@@ -19,6 +19,7 @@ import {
 } from '@chakra-ui/react';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { type TFunction } from 'i18next';
 import { type Column, useSortBy, useTable } from 'react-table';
 import { FiCheckCircle, FiXCircle } from 'react-icons/fi';
 import { PendingApprovalStatus } from '@typescript/services/pending-approvals';
@@ -32,21 +33,37 @@ import {
 } from '@typescript/services/fee-engine';
 import { humanize } from '@utils';
 
+export type ApprovalRequestRow = Pick<
+  IFeeApproval,
+  | 'approvalRequestId'
+  | 'requestedAction'
+  | 'scenario'
+  | 'policyTarget'
+  | 'requestedBy'
+  | 'requestedDateTime'
+  | 'action'
+> &
+  Partial<Pick<IFeeApproval, 'currency' | 'applicationStatus'>>;
+
 interface ApprovalRequestsTableProps {
   category: 'fee' | 'rates';
-  rows?: IFeeApproval[];
+  rows: ApprovalRequestRow[];
   selectedTZString?: string;
   isLoading?: boolean;
   showActions?: boolean;
-  onDecision?: (row: IFeeApproval, action: FeeApprovalDecision) => void;
+  onDecision?: (row: ApprovalRequestRow, action: FeeApprovalDecision) => void;
 }
 
-const EMPTY_APPROVALS: IFeeApproval[] = [];
 const PAGE_SIZE = 10;
+
+const getRequestedActionLabel = (row: ApprovalRequestRow, t: TFunction) =>
+  row.requestedAction === 'CREATE_SCENARIO'
+    ? t('ui.fe_create_scenario')
+    : humanize(row.requestedAction);
 
 const ApprovalRequestsTable = ({
   category,
-  rows = EMPTY_APPROVALS,
+  rows,
   selectedTZString = 'UTC',
   isLoading = false,
   showActions = true,
@@ -61,9 +78,7 @@ const ApprovalRequestsTable = ({
       [
         row.approvalRequestId,
         row.requestedAction,
-        row.requestedAction === 'CREATE_SCENARIO'
-          ? t('ui.fe_create_scenario')
-          : humanize(row.requestedAction),
+        getRequestedActionLabel(row, t),
         row.scenario,
         row.currency,
         row.policyTarget,
@@ -78,12 +93,15 @@ const ApprovalRequestsTable = ({
       )
     );
   }, [rows, search, t]);
-  const columns = useMemo<Column<IFeeApproval>[]>(
+  const columns = useMemo<Column<ApprovalRequestRow>[]>(
     () => [
-      { Header: t('ui.requested_action'), accessor: 'requestedAction' },
+      {
+        Header: t('ui.requested_action'),
+        accessor: 'requestedAction'
+      },
       {
         Header: t(
-          category === 'fee' ? 'ui.fe_scenario' : 'ui.approval_rate_pair'
+          category === 'fee' ? 'ui.fe_scenario' : 'ui.rp_currency_pair'
         ),
         accessor: 'scenario'
       },
@@ -92,7 +110,7 @@ const ApprovalRequestsTable = ({
             {
               Header: t('ui.fe_currency'),
               accessor: 'currency'
-            } as Column<IFeeApproval>
+            } as Column<ApprovalRequestRow>
           ]
         : []),
       { Header: t('ui.approval_policy_target'), accessor: 'policyTarget' },
@@ -110,12 +128,11 @@ const ApprovalRequestsTable = ({
     ],
     [category, showActions, t]
   );
-  const table = useTable<IFeeApproval>(
+  const table = useTable<ApprovalRequestRow>(
     {
       columns,
       data: filteredRows,
       autoResetSortBy: false,
-      disableSortBy: category === 'rates',
       disableSortRemove: true,
       getRowId: (row) => row.approvalRequestId
     },
@@ -136,77 +153,86 @@ const ApprovalRequestsTable = ({
         rounded="lg"
         overflow="hidden">
         <TableContainer w="full">
-          <Table variant="simple">
+          <Table variant="simple" aria-busy={isLoading}>
             <Thead bg="gray.100">
               {table.headerGroups.map((group) => {
                 const { key, ...props } = group.getHeaderGroupProps();
                 return (
                   <Tr key={key} {...props}>
-                    {group.headers.map((column) => {
-                      const sortProps = column.canSort
-                        ? column.getSortByToggleProps()
-                        : {};
-                      return (
-                        <Th
-                          key={column.id}
-                          {...sortProps}
-                          px={3}
-                          textAlign="left"
-                          aria-sort={
-                            column.canSort
-                              ? column.isSorted
-                                ? column.isSortedDesc
-                                  ? 'descending'
-                                  : 'ascending'
-                                : 'none'
-                              : undefined
-                          }>
-                          {column.canSort ? (
-                            <HStack
-                              align="center"
-                              spacing="2"
-                              flex={1}
-                              justify="space-between">
-                              <Text
-                                fontSize="sm"
-                                fontWeight="semibold"
-                                textTransform="inherit"
-                                letterSpacing="inherit">
-                                {column.render('Header')}
-                              </Text>
-                              <VStack
-                                display="inline-flex"
-                                align="center"
-                                spacing={0}
-                                aria-hidden="true">
-                                <Icon
-                                  as={IoChevronUp}
-                                  size={12}
-                                  color={
-                                    column.isSorted && !column.isSortedDesc
-                                      ? 'gray.700'
-                                      : 'gray.400'
-                                  }
-                                />
-                                <Icon
-                                  as={IoChevronDown}
-                                  size={12}
-                                  color={
-                                    column.isSorted && column.isSortedDesc
-                                      ? 'gray.700'
-                                      : 'gray.400'
-                                  }
-                                />
-                              </VStack>
-                            </HStack>
-                          ) : (
-                            <Text fontSize="sm" fontWeight="semibold">
+                    {group.headers.map((column) => (
+                      <Th
+                        key={column.id}
+                        px={3}
+                        textAlign="left"
+                        textTransform="none"
+                        aria-sort={
+                          column.canSort
+                            ? column.isSorted
+                              ? column.isSortedDesc
+                                ? 'descending'
+                                : 'ascending'
+                              : 'none'
+                            : undefined
+                        }>
+                        {column.canSort ? (
+                          <HStack
+                            as="button"
+                            type="button"
+                            w="full"
+                            align="center"
+                            spacing="2"
+                            textAlign="start"
+                            letterSpacing="inherit"
+                            justify="space-between"
+                            _focusVisible={{
+                              outline: '2px solid',
+                              outlineColor: 'primary',
+                              outlineOffset: '2px'
+                            }}
+                            onClick={() =>
+                              column.toggleSortBy(
+                                column.isSorted && !column.isSortedDesc
+                              )
+                            }>
+                            <Text
+                              fontSize="sm"
+                              fontWeight="semibold"
+                              textTransform="inherit"
+                              letterSpacing="inherit">
                               {column.render('Header')}
                             </Text>
-                          )}
-                        </Th>
-                      );
-                    })}
+                            <VStack
+                              display="inline-flex"
+                              align="center"
+                              spacing={0}
+                              aria-hidden="true">
+                              <Icon
+                                as={IoChevronUp}
+                                size={12}
+                                color={
+                                  column.isSorted && !column.isSortedDesc
+                                    ? 'gray.700'
+                                    : 'gray.400'
+                                }
+                              />
+                              <Icon
+                                as={IoChevronDown}
+                                size={12}
+                                color={
+                                  column.isSorted && column.isSortedDesc
+                                    ? 'gray.700'
+                                    : 'gray.400'
+                                }
+                              />
+                            </VStack>
+                          </HStack>
+                        ) : (
+                          <Text fontSize="sm" fontWeight="semibold">
+                            {column.render('Header')}
+                          </Text>
+                        )}
+                      </Th>
+                    ))}
                   </Tr>
                 );
               })}
@@ -221,7 +247,7 @@ const ApprovalRequestsTable = ({
                         <Text fontSize="sm" color="gray.600">
                           {category === 'fee'
                             ? 'Loading fee engine approvals...'
-                            : 'Loading rate policy approvals...'}
+                            : t('ui.loading')}
                         </Text>
                       </VStack>
                     </Center>
@@ -248,9 +274,7 @@ const ApprovalRequestsTable = ({
                         fontSize="sm"
                         _hover={{ bg: 'muted.50' }}>
                         <Td px={3} py={2}>
-                          {approval.requestedAction === 'CREATE_SCENARIO'
-                            ? t('ui.fe_create_scenario')
-                            : humanize(approval.requestedAction)}
+                          {getRequestedActionLabel(approval, t)}
                         </Td>
                         <Td px={3} py={2}>
                           {approval.scenario}
@@ -269,10 +293,7 @@ const ApprovalRequestsTable = ({
                         <Td px={3} py={2}>
                           {formatEpochToTZ(
                             approval.requestedDateTime * 1000,
-                            selectedTZString,
-                            category === 'fee'
-                              ? 'YYYY-MM-DDTHH:mm:ssZ'
-                              : 'DD/MM/YYYY hh:mm:ss A [(GMT]Z[)] z'
+                            selectedTZString
                           )}
                         </Td>
                         <Td px={3} py={2}>
@@ -283,43 +304,38 @@ const ApprovalRequestsTable = ({
                         </Td>
                         {showActions && (
                           <Td px={3} py={2}>
-                            {approval.action ===
-                            PendingApprovalStatus.PENDING ? (
-                              <HStack spacing={4}>
-                                <IconButton
-                                  aria-label={t('ui.approve')}
-                                  variant="unstyled"
-                                  color="green.500"
-                                  boxSize="18px"
-                                  minW={0}
-                                  icon={<FiCheckCircle size="18px" />}
-                                  isDisabled={!onDecision}
-                                  onClick={() =>
-                                    onDecision?.(
-                                      approval,
-                                      PendingApprovalStatus.APPROVED
-                                    )
-                                  }
-                                />
-                                <IconButton
-                                  aria-label={t('ui.reject')}
-                                  variant="unstyled"
-                                  color="red.500"
-                                  boxSize="18px"
-                                  minW={0}
-                                  icon={<FiXCircle size="18px" />}
-                                  isDisabled={!onDecision}
-                                  onClick={() =>
-                                    onDecision?.(
-                                      approval,
-                                      PendingApprovalStatus.REJECTED
-                                    )
-                                  }
-                                />
-                              </HStack>
-                            ) : (
-                              '—'
-                            )}
+                            <HStack spacing={4}>
+                              <IconButton
+                                aria-label={t('ui.approve')}
+                                variant="unstyled"
+                                color="green.500"
+                                boxSize="18px"
+                                minW={0}
+                                icon={<FiCheckCircle size="18px" />}
+                                isDisabled={!onDecision}
+                                onClick={() =>
+                                  onDecision?.(
+                                    approval,
+                                    PendingApprovalStatus.APPROVED
+                                  )
+                                }
+                              />
+                              <IconButton
+                                aria-label={t('ui.reject')}
+                                variant="unstyled"
+                                color="red.500"
+                                boxSize="18px"
+                                minW={0}
+                                icon={<FiXCircle size="18px" />}
+                                isDisabled={!onDecision}
+                                onClick={() =>
+                                  onDecision?.(
+                                    approval,
+                                    PendingApprovalStatus.REJECTED
+                                  )
+                                }
+                              />
+                            </HStack>
                           </Td>
                         )}
                       </Tr>

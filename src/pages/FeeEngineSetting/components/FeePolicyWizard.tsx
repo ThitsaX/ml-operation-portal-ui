@@ -30,6 +30,7 @@ import {
 } from '@hooks/services/fee-engine';
 import { useGetRoundingTypeList } from '@hooks/services/rate-policy';
 import { type IApiErrorResponse } from '@typescript/services';
+import { getFeeScenarioPrecision } from '@helpers/fee-engine';
 import {
   type IFeePolicyDraft,
   type IFeeScenario
@@ -217,7 +218,7 @@ const FeePolicyWizard = ({
     if (currentStep >= 1) {
       const message = validateFeeTiers(
         draft.tiers,
-        scenario.precision,
+        getFeeScenarioPrecision(scenario),
         recipientRoles.data ?? []
       );
       if (message) return message;

@@ -166,14 +166,25 @@
 
 /* Popover container fixes to match design */
 .date-time-popover {
-  max-width: 240px !important;
+  max-width: calc(100vw - 2rem) !important;
   width: 240px !important;
   padding: 8px !important;
 }
 
-.chakra-popover__content {
-  max-width: 240px !important;
-  width: 240px !important;
+.date-time-inline .rdp-day {
+  width: 32px;
+  height: 32px;
+}
+
+.date-time-inline .rdp-day_button {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: var(--chakra-radii-md);
+}
+
+[data-popper-reference-hidden] > .date-time-popover {
+  visibility: hidden;
+  pointer-events: none;
 }
 
 /* Focus states */

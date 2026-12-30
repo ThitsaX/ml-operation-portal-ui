@@ -5,7 +5,6 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import * as feeEngineService from '@services/fee-engine';
 import { feeApprovalListResponse } from './fixtures/fee-engine';
 import { PendingApprovalStatus } from '@typescript/services/pending-approvals';
-import { formatEpochToTZ } from '@helpers/dateHelper';
 import { ChakraProvider } from '@chakra-ui/react';
 import {
   act,
@@ -71,6 +70,7 @@ beforeEach(() => {
     .mocked(feeEngineService.getFeeApprovalList)
     .mockReset()
     .mockResolvedValue([]);
+
 });
 
 const showPage = () => {
@@ -100,12 +100,12 @@ it('displays available approval tabs and the Fee Engine empty state', async () =
   expect(
     panel.getAllByRole('columnheader').map((header) => header.textContent)
   ).toEqual([
-    'Requested Action',
+    'Requested action',
     'Scenario',
     'Currency',
     'Policy / Target',
-    'Submitted By',
-    'Submitted At',
+    'Submitted by',
+    'Submitted at',
     'Status',
     'Application',
     'Action'
@@ -132,7 +132,7 @@ it('displays available approval tabs and the Fee Engine empty state', async () =
   ).toBeTruthy();
 });
 
-it('hides Rate Policies until its approval API is available', async () => {
+it('does not show the Rate Policies tab', () => {
   showPage();
   expect(screen.queryByRole('tab', { name: /Rate Policies/ })).toBeNull();
 });
@@ -171,13 +171,7 @@ it('displays the fee list, updates the status badge, and preserves application o
   const cells = within(panel.getAllByRole('row')[1]).getAllByRole('cell');
   expect(cells[2].textContent).toBe('MMK');
   expect(cells[3].textContent).toBe('—');
-  expect(cells[5].textContent).toBe(
-    formatEpochToTZ(
-      1796477463000,
-      'Asia/Rangoon',
-      'DD/MM/YYYY hh:mm:ss A [(GMT]Z[)] z'
-    )
-  );
+  expect(cells[5].textContent).toBe('2026-12-05T20:01:03+06:30');
   expect(cells[6].textContent).toBe('PENDING');
   expect(cells[7].textContent).toBe('Awaiting approval');
   expect(

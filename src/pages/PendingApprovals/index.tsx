@@ -22,17 +22,15 @@ import { hasActionPermission } from '@helpers/permissions';
 import { type RootState } from '@store';
 import { PendingApprovalStatus } from '@typescript/services/pending-approvals';
 import FeeEngineApprovalsTab from './components/FeeEngineApprovalsTab';
-import ApprovalRequestsTable from './components/ApprovalRequestsTable';
 import NdcThresholdApprovalsTab from './components/NdcThresholdApprovalsTab';
 import ParticipantApprovalsTab from './components/ParticipantApprovalsTab';
+import ApprovalRequestsTable from './components/ApprovalRequestsTable';
 
 const STATUS_OPTIONS = [
   { value: PendingApprovalStatus.PENDING, labelKey: 'ui.pending' },
   { value: PendingApprovalStatus.APPROVED, labelKey: 'ui.approved' },
   { value: PendingApprovalStatus.REJECTED, labelKey: 'ui.rejected' }
 ] as const;
-
-const RATE_POLICY_APPROVALS_ENABLED = false;
 
 const getStatusLabel = (
   status: PendingApprovalStatus,
@@ -65,17 +63,8 @@ const PendingApprovals = () => {
     hasActionPermission('SubmitNdcThresholdApproval') &&
     hasActionPermission('GetNdcThresholdApprovalList') &&
     hasActionPermission('ModifyNdcThresholdApprovalAction');
-  const canViewFeeEngineTab =
-    hasActionPermission('GetFeeApprovalList') &&
-    hasActionPermission('ProcessFeePolicyCreationApproval') &&
-    hasActionPermission('ProcessFeePolicyScheduleRemovalApproval') &&
-    hasActionPermission('ProcessFeePolicyAssignmentApproval') &&
-    hasActionPermission('ProcessScenarioActivationApproval') &&
-    hasActionPermission('ProcessScenarioCreationApproval') &&
-    hasActionPermission('ProcessScenarioDeactivationApproval');
-  const canViewRatePolicyTab =
-    RATE_POLICY_APPROVALS_ENABLED &&
-    hasActionPermission('GetPendingApprovalList');
+  const canViewFeeEngineTab = hasActionPermission('GetFeeApprovalList');
+  const canViewRatePolicyTab = false;
 
   const handleParticipantCountChange = useCallback((count: number) => {
     setParticipantCount(count);
@@ -208,18 +197,7 @@ const PendingApprovals = () => {
               borderColor="transparent"
               fontWeight="semibold"
               _selected={{ color: 'primary', borderColor: 'primary' }}>
-              <HStack spacing={3}>
-                <Text>{t('ui.approval_rate_policies')}</Text>
-                <Badge
-                  borderRadius="full"
-                  px={3}
-                  py={1}
-                  bg="purple.50"
-                  color="primary"
-                  fontSize="sm">
-                  0
-                </Badge>
-              </HStack>
+              {t('ui.approval_rate_policies')}
             </Tab>
           )}
         </TabList>
@@ -257,7 +235,9 @@ const PendingApprovals = () => {
               <ApprovalRequestsTable
                 key={filterStatus}
                 category="rates"
+                rows={[]}
                 selectedTZString={selectedTimezone.value}
+                showActions={false}
               />
             </TabPanel>
           )}

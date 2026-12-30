@@ -24,7 +24,10 @@ import {
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Decimal from 'decimal.js';
-import { formatFeeRecipientRoleLabel } from '@helpers/fee-engine';
+import {
+  formatFeeRecipientRoleLabel,
+  getFeeScenarioPrecision
+} from '@helpers/fee-engine';
 import { getErrorMessage } from '@helpers/errors';
 import {
   useCalculateFeeWithPolicy,
@@ -62,6 +65,7 @@ const FeePolicySummary = ({
   usePolicyApiCalculation = false
 }: FeePolicySummaryProps) => {
   const { t } = useTranslation();
+  const scenarioPrecision = getFeeScenarioPrecision(scenario);
   const calculateMutation = useCalculateScenarioFee();
   const calculatePolicyMutation = useCalculateFeeWithPolicy();
   const isCalculationLoading =
@@ -71,7 +75,7 @@ const FeePolicySummary = ({
     useState<IFeeCalculationResult | null>(null);
   const [calculationError, setCalculationError] = useState('');
   const [isAmountTouched, setIsAmountTouched] = useState(false);
-  const isAmountValid = isFeeCalculationAmountValid(amount, scenario.precision);
+  const isAmountValid = isFeeCalculationAmountValid(amount, scenarioPrecision);
   const isAmountInvalid =
     isAmountTouched && amount.trim() !== '' && !isAmountValid;
   const getRecipientLabel = (recipient: string) =>
@@ -86,7 +90,7 @@ const FeePolicySummary = ({
   const handleCalculation = async () => {
     const normalizedAmount = amount.trim();
     setIsAmountTouched(true);
-    if (!isFeeCalculationAmountValid(normalizedAmount, scenario.precision)) {
+    if (!isFeeCalculationAmountValid(normalizedAmount, scenarioPrecision)) {
       setCalculationResult(null);
       setCalculationError('ui.fe_invalid_amount');
       return;
@@ -159,9 +163,9 @@ const FeePolicySummary = ({
                     <Tr key={`${tier.min}-${index}`}>
                       <Td>{index + 1}</Td>
                       <Td>
-                        {new Decimal(tier.min || 0).toFixed(scenario.precision)}{' '}
+                        {new Decimal(tier.min || 0).toFixed(scenarioPrecision)}{' '}
                         {policy.tiers[index + 1]
-                          ? `– ${new Decimal(policy.tiers[index + 1].min || 0).minus(new Decimal(10).pow(-scenario.precision)).toFixed(scenario.precision)}`
+                          ? `– ${new Decimal(policy.tiers[index + 1].min || 0).minus(new Decimal(10).pow(-scenarioPrecision)).toFixed(scenarioPrecision)}`
                           : t('ui.fe_and_above')}{' '}
                         {scenario.currency}
                       </Td>

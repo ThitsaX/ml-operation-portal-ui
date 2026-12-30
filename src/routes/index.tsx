@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { Auth, Main } from '@layouts';
 
 /* Pages */
@@ -25,8 +26,13 @@ import SystemAdmin from '@pages/SystemAdmin';
 import NdcAlertSettings from '@pages/SystemAdmin/NdcAlertSettings';
 import NotificationDeliveryLog from '@pages/NotificationDeliveryLog';
 import FeeEngineSetting from '@pages/FeeEngineSetting';
-import RatePolicySetting from '@pages/RatePolicySetting';
+import RatePolicySettingLoading from '@pages/RatePolicySetting/components/RatePolicySettingLoading';
 
+const RatePolicySetting = lazy<ComponentType>(() =>
+  import.meta.env.DEV
+    ? import('@pages/RatePolicySetting/DevelopmentPreview')
+    : import('@pages/RatePolicySetting')
+);
 
 export const router = createBrowserRouter([
   {
@@ -130,7 +136,9 @@ export const router = createBrowserRouter([
             path: "rate-policy-setting",
             element: (
               <ProtectedRoute allowedMenuId="rate_policy_setting">
-                <RatePolicySetting />
+                <Suspense fallback={<RatePolicySettingLoading />}>
+                  <RatePolicySetting />
+                </Suspense>
               </ProtectedRoute>
             ),
           },

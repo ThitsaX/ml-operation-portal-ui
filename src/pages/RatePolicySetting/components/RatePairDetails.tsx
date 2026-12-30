@@ -16,6 +16,7 @@ import {
   Stack,
   Td,
   Text,
+  Tooltip,
   Tr
 } from '@chakra-ui/react';
 import { type SortingRule } from 'react-table';
@@ -36,12 +37,13 @@ interface Props {
   data: IRatePolicyData;
   ratePair: string;
   now: number;
+  lastUpdated?: string;
   formatDate: (value: string) => string;
   onBack: () => void;
-  onSchedule: (policy: IRatePolicy) => void;
+  onSchedule?: (policy: IRatePolicy) => void;
   onStatus: () => void;
   canRequestApproval: boolean;
-  onRefresh: () => void;
+  onRefresh?: () => void;
   isRefreshing: boolean;
 }
 
@@ -49,6 +51,7 @@ const RatePairDetails = ({
   data,
   ratePair,
   now,
+  lastUpdated,
   formatDate,
   onBack,
   onSchedule,
@@ -64,9 +67,6 @@ const RatePairDetails = ({
   const [historySort, setHistorySort] = useState<SortingRule<IRateSchedule>[]>([
     { id: 'effectiveAt', desc: false }
   ]);
-  const [refreshedAt, setRefreshedAt] = useState(() =>
-    new Date().toISOString()
-  );
   const pair = data.pairs.find((item) => item.ratePair === ratePair);
   const timeline = getRateTimeline(data.schedules, ratePair, now);
   const policies = data.policies.filter((item) => item.ratePair === ratePair);
@@ -79,7 +79,7 @@ const RatePairDetails = ({
   const stateLabel = (state: string) =>
     t(`ui.rp_state_${state.toLowerCase()}`, { defaultValue: state });
   const schedules = data.schedules.filter((item) => {
-    if (item.ratePair !== ratePair) return false;
+    if (item.ratePair !== ratePair || item.removed) return false;
     const state = getRateScheduleState(item, data.schedules, now);
     return (
       (historyStatus === 'All' ||
@@ -113,12 +113,12 @@ const RatePairDetails = ({
   return (
     <Stack spacing={6} w="full">
       <Flex justify="space-between" gap={3} flexWrap="wrap">
-        <Button leftIcon={<FiArrowLeft />} variant="ghost" onClick={onBack}>
+        <Button colorScheme="blue" leftIcon={<FiArrowLeft />} onClick={onBack}>
           {t('ui.rp_rate_pairs')}
         </Button>
         {canRequestApproval && (
           <Button
-            variant="outline"
+            colorScheme="blue"
             isDisabled={pendingStatus}
             onClick={onStatus}>
             {t(
@@ -131,16 +131,12 @@ const RatePairDetails = ({
           </Button>
         )}
       </Flex>
-      <HStack spacing={3}>
-        <Heading fontSize="2xl">{ratePair}</Heading>
-        <Badge
-          colorScheme={pair?.enabled ? 'green' : 'gray'}
-          borderRadius="full"
-          px={3}
-          py={1}>
+      <Box>
+        <Heading fontSize="xl">{ratePair}</Heading>
+        <Text fontSize="sm" color="gray.600" mt={2}>
           {t(pair?.enabled ? 'ui.rp_enabled' : 'ui.rp_disabled')}
-        </Badge>
-      </HStack>
+        </Text>
+      </Box>
       {!pair?.enabled && (
         <Alert status="info" borderRadius="md">
           <AlertIcon />
@@ -148,7 +144,28 @@ const RatePairDetails = ({
         </Alert>
       )}
       <Box borderWidth="1px" borderRadius="lg" p={5}>
-        <Heading fontSize="md" mb={4}>
+        {(onRefresh || lastUpdated) && (
+          <HStack align="center" mb={4}>
+            {onRefresh && (
+              <Tooltip label={t('ui.refresh_data')} bg="white" color="black">
+                <IconButton
+                  aria-label={t('ui.rp_refresh')}
+                  icon={<FiRefreshCw />}
+                  colorScheme="muted"
+                  variant="ghost"
+                  isLoading={isRefreshing}
+                  onClick={onRefresh}
+                />
+              </Tooltip>
+            )}
+            {lastUpdated && (
+              <Text fontSize="sm" color="muted.700" role="status">
+                {t('ui.last_updated_at')} {lastUpdated}
+              </Text>
+            )}
+          </HStack>
+        )}
+        <Heading fontSize="lg" mb={4}>
           {t('ui.rp_current_policy')}
         </Heading>
         <SimpleGrid columns={{ base: 1, md: 2 }} spacing={6}>
@@ -189,32 +206,11 @@ const RatePairDetails = ({
           </Stack>
         </SimpleGrid>
       </Box>
-      <Stack spacing={3}>
-        <Flex justify="space-between" align="center" gap={3} flexWrap="wrap">
-          <Heading fontSize="lg">{t('ui.rp_rounding_policies')}</Heading>
-          <HStack>
-            <IconButton
-              aria-label={t('ui.rp_refresh')}
-              icon={<FiRefreshCw />}
-              variant="ghost"
-              size="sm"
-              isLoading={isRefreshing}
-              onClick={() => {
-                onRefresh();
-                setRefreshedAt(new Date().toISOString());
-              }}
-            />
-            <Text fontSize="xs" color="gray.500" role="status">
-              {t('ui.rp_last_updated', {
-                date: formatDate(refreshedAt),
-                interpolation: { escapeValue: false }
-              })}
-            </Text>
-          </HStack>
-        </Flex>
+      <Stack borderWidth="1px" borderRadius="lg" p={5} spacing={4}>
+        <Heading fontSize="lg">{t('ui.rp_rounding_policies')}</Heading>
         <SettingsTable
           columns={[
-            { Header: t('ui.rp_policy_id'), accessor: 'id' },
+            { Header: t('ui.rp_policy_id'), accessor: 'name' },
             { Header: t('ui.rp_rounding'), accessor: 'rounding' },
             {
               Header: t('ui.rp_schedule_position'),
@@ -240,6 +236,7 @@ const RatePairDetails = ({
             { Header: t('ui.rp_action'), id: 'action', disableSortBy: true }
           ]}
           rows={policies}
+          fixedPageSize={10}
           emptyText={t('ui.rp_no_policies')}
           renderRow={(policy) => {
             const current =
@@ -262,7 +259,7 @@ const RatePairDetails = ({
               <Tr key={policy.id}>
                 <Td>
                   <Text fontWeight="semibold">{policy.name}</Text>
-                  <Text fontSize="xs" color="gray.500" mt={1}>
+                  <Text fontSize="sm" color="gray.600" mt={1}>
                     {policy.id}
                   </Text>
                 </Td>
@@ -277,10 +274,10 @@ const RatePairDetails = ({
                 <Td>{rateText(current)}</Td>
                 <Td>{rateText(future[0])}</Td>
                 <Td>
-                  {canRequestApproval ? (
+                  {onSchedule ? (
                     <Button
                       size="sm"
-                      variant="outline"
+                      colorScheme="blue"
                       onClick={() => onSchedule(policy)}>
                       {t('ui.rp_schedule_rate')}
                     </Button>
@@ -293,19 +290,19 @@ const RatePairDetails = ({
           }}
         />
       </Stack>
-      <Stack spacing={4}>
+      <Stack borderWidth="1px" borderRadius="lg" p={5} spacing={4}>
         <Heading fontSize="lg">{t('ui.rp_schedule_history')}</Heading>
-        <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4} maxW="900px">
-          <FormControl>
+        <SimpleGrid columns={{ base: 1, md: 3 }} gap={4}>
+          <FormControl id="rate-history-status">
             <FormLabel>{t('ui.rp_status')}</FormLabel>
             <CustomSelect
+              inputId="rate-history-status"
               options={[
                 'Current + Future',
                 'All',
                 'Previous',
                 'Current',
-                'Future',
-                'Removed'
+                'Future'
               ].map((value) => ({
                 value,
                 label:
@@ -327,9 +324,10 @@ const RatePairDetails = ({
               onChange={(option) => setHistoryStatus(option?.value ?? 'All')}
             />
           </FormControl>
-          <FormControl>
+          <FormControl id="rate-history-rounding">
             <FormLabel>{t('ui.rp_rounding')}</FormLabel>
             <CustomSelect
+              inputId="rate-history-rounding"
               options={[
                 { value: 'All', label: t('ui.all') },
                 ...(roundingTypes.data ?? []).map((value) => ({
@@ -346,9 +344,10 @@ const RatePairDetails = ({
               onChange={(option) => setHistoryRounding(option?.value ?? 'All')}
             />
           </FormControl>
-          <FormControl>
+          <FormControl id="rate-history-order">
             <FormLabel>{t('ui.rp_effective_order')}</FormLabel>
             <CustomSelect
+              inputId="rate-history-order"
               options={[
                 { value: 'oldest', label: t('ui.rp_oldest_first') },
                 { value: 'newest', label: t('ui.rp_newest_first') }
@@ -374,6 +373,7 @@ const RatePairDetails = ({
           </FormControl>
         </SimpleGrid>
         <SettingsTable
+          fixedPageSize={10}
           resetPageKey={`${historyStatus}-${historyRounding}`}
           sortBy={historySort}
           onSortChange={setHistorySort}
@@ -420,7 +420,10 @@ const RatePairDetails = ({
                         : state === 'Future'
                           ? 'purple'
                           : 'gray'
-                    }>
+                    }
+                    borderRadius="full"
+                    px={2}
+                    py={1}>
                     {stateLabel(state)}
                   </Badge>
                 </Td>

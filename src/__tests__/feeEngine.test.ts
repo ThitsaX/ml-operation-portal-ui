@@ -505,7 +505,7 @@ describe('Fee Engine scenario API', () => {
         totalPages: 1
       }
     });
-    expect((await service.getFeeEngineData()).scenarios[0].enabled).toBe(false);
+    expect((await service.getFeeEngineData()).scenarios[0].active).toBe(false);
   });
 
   it('uses the existing API error format and allows a later retry', async () => {
@@ -1098,7 +1098,7 @@ it('sends Request Disable through the real deactivation API without changing act
     }
   );
   const after = await service.getFeeEngineData();
-  expect(after.scenarios.find((row) => row.id === scenario.id)?.enabled).toBe(
+  expect(after.scenarios.find((row) => row.id === scenario.id)?.active).toBe(
     true
   );
 });
@@ -1281,7 +1281,7 @@ describe('Fee policy creation draft mapping', () => {
     currency: 'MMK',
     description: '',
     precision: 2,
-    enabled: true
+    active: true
   };
   const draft: IFeePolicyDraft = {
     source: 'new',
@@ -1458,7 +1458,7 @@ it('propagates policy creation API errors using the portal error format', async 
       currency: 'MMK',
       description: '',
       precision: 2,
-      enabled: true
+      active: true
     },
     {
       source: 'new',
@@ -1526,7 +1526,7 @@ it('loads an unfiltered scenario response for frontend status filtering', async 
     'DISABLED-ID',
     'ENABLED-ID'
   ]);
-  expect(data.scenarios.map((row) => row.enabled)).toEqual([false, true]);
+  expect(data.scenarios.map((row) => row.active)).toEqual([false, true]);
   expect(data.total).toBe(2);
 });
 
@@ -1576,7 +1576,7 @@ it('sends Request Enable through activation approval without locally changing st
     }
   );
   const after = await service.getFeeEngineData();
-  expect(after.scenarios[0].enabled).toBe(false);
+  expect(after.scenarios[0].active).toBe(false);
 });
 
 describe('Currency-specific fee policy list API', () => {

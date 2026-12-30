@@ -31,7 +31,7 @@ interface Props<T extends object> {
   columns: Column<T>[];
   rows: T[];
   renderRow: (row: T) => ReactNode;
-  emptyText: string;
+  emptyText: ReactNode;
   fixedPageSize?: number;
   defaultPageSize?: number;
   resetPageKey?: string;
@@ -104,7 +104,7 @@ const SettingsTable = <T extends object>({
   return (
     <Box borderWidth="1px" borderColor="gray.100" borderRadius="lg" w="full">
       <TableContainer borderTopRadius="lg">
-        <Table variant="settings">
+        <Table variant="settings" aria-busy={isLoading}>
           <Thead>
             {table.headerGroups.map((group) => {
               const { key, ...headerGroupProps } = group.getHeaderGroupProps();

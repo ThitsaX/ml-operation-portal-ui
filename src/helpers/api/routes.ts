@@ -35,22 +35,19 @@ export const privateRoutes = {
     '/secured/getNetTransferAmountBySettlementId',
 
   getSettlementId: '/secured/getSettlementId',
-  getSettlementIdWithParentParticipant:
-    '/secured/getSettlementIdWithParentParticipant',
+  getSettlementIdWithParentParticipant:'/secured/getSettlementIdWithParentParticipant',
   generateDetailReport: '/secured/generateDetailReport',
   generateAuditReport: '/secured/generateAuditReport',
   generateSettlementAuditReport: '/secured/generateSettlementAuditReport',
   generateSettlementReport: '/secured/generateSettlementReport',
-  generateSettlementStatementReport:
-    '/secured/generateSettlementStatementReport',
+  generateSettlementStatementReport: '/secured/generateSettlementStatementReport',
   generateTransactionDetailReport: '/secured/generateTransactionDetailReport',
   generateManagementSummaryReport: '/secured/generateManagementSummaryReport',
   getUserListByParticipant: '/secured/getUserListByParticipant',
   getRoleListByParticipant: '/secured/getRoleListByParticipant',
   getParticipantListByParticipant: '/secured/getParticipantListByParticipant',
   getParticipantListIncludingHub: '/secured/getParticipantListIncludingHub',
-  getParticipantListByDirectIndirect:
-    '/secured/getParticipantListByDirectIndirect',
+  getParticipantListByDirectIndirect: '/secured/getParticipantListByDirectIndirect',
   updateParticipantStatus: '/secured/updateParticipantStatus',
 
   createUser: '/secured/createUser',
@@ -58,16 +55,12 @@ export const privateRoutes = {
   modifyUserStatus: '/secured/modifyUserStatus',
   generateSettlementBankReport: '/secured/generateSettlementBankReport',
   generateTransactionAmountReport: '/secured/generateTransactionAmountReport',
-  generateSettlementBankReportUseCase:
-    '/secured/generateSettlementBankReportUseCase',
-  generateSettlementBankOverviewReport:
-    '/secured/generateSettlementBankOverviewReport',
+  generateSettlementBankReportUseCase: '/secured/generateSettlementBankReportUseCase',
+  generateSettlementBankOverviewReport: '/secured/generateSettlementBankOverviewReport',
   generateFeeAmountReport: '/secured/generateFeeAmountReport',
   generateFeeSummaryReport: '/secured/generateFeeSummaryReport',
-  generateFeeSettlementSummaryReport:
-    '/secured/generateFeeSettlementSummaryReport',
-  generatePacsTransactionAmountReport:
-    '/secured/generatePacsTransactionAmountReport',
+  generateFeeSettlementSummaryReport: '/secured/generateFeeSettlementSummaryReport',
+  generatePacsTransactionAmountReport: '/secured/generatePacsTransactionAmountReport',
   generatePacsFeeAmountReport: '/secured/generatePacsFeeAmountReport',
 
   resetPassword: '/secured/resetPassword',
@@ -113,11 +106,9 @@ export const privateRoutes = {
   createRole: '/secured/createRole',
   modifyRoleGrantList: '/secured/modifyRoleGrantList',
 
-  getSchemeThresholdConfiguration:
-    '/secured/ndc/getSchemeThresholdConfiguration',
+  getSchemeThresholdConfiguration: '/secured/ndc/getSchemeThresholdConfiguration',
   getNdcDfspConfiguration: '/secured/ndc/getDfspThresholdConfiguration',
-  modifyDfspThresholdConfiguration:
-    '/secured/ndc/modifyDfspThresholdConfiguration',
+  modifyDfspThresholdConfiguration: '/secured/ndc/modifyDfspThresholdConfiguration',
   modifyThresholdConfiguration: '/secured/ndc/modifyThresholdConfiguration',
   createThresholdConfiguration: '/secured/ndc/createThresholdConfiguration',
   modifyWorkerConfig: '/secured/ndc/modifyWorkerConfig',
@@ -125,32 +116,22 @@ export const privateRoutes = {
   getDeliveryLogs: '/secured/ndc/getDeliveryLogs',
   createNdcThresholdApproval: '/secured/ndc/submitNdcThresholdApproval',
   getNdcThresholdApprovals: '/secured/ndc/getNdcThresholdApprovalList',
-  modifyNdcThresholdApprovalDecision:
-    '/secured/ndc/modifyNdcThresholdApprovalAction',
+  modifyNdcThresholdApprovalDecision: '/secured/ndc/modifyNdcThresholdApprovalAction',
   getDfspVisualConfigList: '/secured/ndc/getDfspVisualConfigList',
   getSchedulerConfigById: '/secured/getSchedulerConfigById',
   getSchedulerConfigByJobName: '/secured/getSchedulerConfigByJobName',
 
   templatizeFeePolicy: '/secured/catalyst/templatizeFeePolicy',
   getFeePolicyList: '/secured/catalyst/getFeePolicyList',
-  requestFeePolicyCreationApproval:
-    '/secured/catalyst/requestFeePolicyCreationApproval',
-  requestFeePolicyAssignmentApproval:
-    '/secured/catalyst/requestFeePolicyAssignmentApproval',
-  requestFeePolicyScheduleRemovalApproval:
-    '/secured/catalyst/requestFeePolicyScheduleRemovalApproval',
-  processScenarioCreationApproval:
-    '/secured/catalyst/processScenarioCreationApproval',
-  processScenarioActivationApproval:
-    '/secured/catalyst/processScenarioActivationApproval',
-  processScenarioDeactivationApproval:
-    '/secured/catalyst/processScenarioDeactivationApproval',
-  processFeePolicyCreationApproval:
-    '/secured/catalyst/processFeePolicyCreationApproval',
-  processFeePolicyAssignmentApproval:
-    '/secured/catalyst/processFeePolicyAssignmentApproval',
-  processFeePolicyScheduleRemovalApproval:
-    '/secured/catalyst/processFeePolicyScheduleRemovalApproval',
+  requestFeePolicyCreationApproval: '/secured/catalyst/requestFeePolicyCreationApproval',
+  requestFeePolicyAssignmentApproval: '/secured/catalyst/requestFeePolicyAssignmentApproval',
+  requestFeePolicyScheduleRemovalApproval: '/secured/catalyst/requestFeePolicyScheduleRemovalApproval',
+  processScenarioCreationApproval: '/secured/catalyst/processScenarioCreationApproval',
+  processScenarioActivationApproval: '/secured/catalyst/processScenarioActivationApproval',
+  processScenarioDeactivationApproval: '/secured/catalyst/processScenarioDeactivationApproval',
+  processFeePolicyCreationApproval: '/secured/catalyst/processFeePolicyCreationApproval',
+  processFeePolicyAssignmentApproval: '/secured/catalyst/processFeePolicyAssignmentApproval',
+  processFeePolicyScheduleRemovalApproval: '/secured/catalyst/processFeePolicyScheduleRemovalApproval',
   getFeeApprovalList: '/secured/catalyst/getFeeApprovalList',
   getFeePolicyScheduleList: '/secured/catalyst/getFeePolicyScheduleList',
   getCurrentFeePolicy: '/secured/catalyst/getCurrentFeePolicy',
@@ -158,15 +139,12 @@ export const privateRoutes = {
   calculateFeeWithPolicy: '/secured/catalyst/calculateFeeWithPolicy',
   getCurrencyList: '/secured/catalyst/getCurrencyList',
   getRoundingTypeList: '/secured/catalyst/getRoundingTypeList',
-  getSchemeLevelSplitParticipantRoleNameList:
-    '/secured/catalyst/getSchemeLevelSplitParticipantRoleNameList',
-  requestScenarioDeactivationApproval:
-    '/secured/catalyst/requestScenarioDeactivationApproval',
-  requestScenarioActivationApproval:
-    '/secured/catalyst/requestScenarioActivationApproval',
-  requestScenarioCreationApproval:
-    '/secured/catalyst/requestScenarioCreationApproval',
-  getFeeScenarioList: '/secured/catalyst/getFeeScenarioList'
+  getSchemeLevelSplitParticipantRoleNameList: '/secured/catalyst/getSchemeLevelSplitParticipantRoleNameList',
+  requestScenarioDeactivationApproval: '/secured/catalyst/requestScenarioDeactivationApproval',
+  requestScenarioActivationApproval: '/secured/catalyst/requestScenarioActivationApproval',
+  requestScenarioCreationApproval: '/secured/catalyst/requestScenarioCreationApproval',
+  getFeeScenarioList: '/secured/catalyst/getFeeScenarioList',
+  getFeeScenarioDetails: '/secured/catalyst/getFeeScenario'
 };
 
 const routes = {

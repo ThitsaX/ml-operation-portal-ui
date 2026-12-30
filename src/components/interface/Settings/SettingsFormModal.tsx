@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2024-2026 ThitsaWorks Pte. Ltd.
 import {
-  Box,
   Button,
   Modal,
   ModalBody,
@@ -10,10 +9,18 @@ import {
   ModalFooter,
   ModalHeader,
   ModalOverlay,
+  type ModalProps,
+  type StackProps,
   useToast,
   VStack
 } from '@chakra-ui/react';
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+  type Ref
+} from 'react';
 import { useTranslation } from 'react-i18next';
 
 interface SettingsFormModalProps {
@@ -24,6 +31,9 @@ interface SettingsFormModalProps {
   onSubmit: () => void | Promise<void>;
   isSaving: boolean;
   isSubmitDisabled?: boolean;
+  size?: ModalProps['size'];
+  bodySpacing?: StackProps['spacing'];
+  contentRef?: Ref<HTMLElement>;
 }
 
 const SettingsFormModal = ({
@@ -33,7 +43,10 @@ const SettingsFormModal = ({
   onClose,
   onSubmit,
   isSaving,
-  isSubmitDisabled = false
+  isSubmitDisabled = false,
+  size = 'lg',
+  bodySpacing = 4,
+  contentRef
 }: SettingsFormModalProps) => {
   const { t } = useTranslation();
   const toast = useToast();
@@ -51,7 +64,7 @@ const SettingsFormModal = ({
     try {
       await onSubmit();
     } catch {
-      toast({ description: t('ui.rp_request_failed'), status: 'error' });
+      toast({ description: t('ui.something_went_wrong'), status: 'error' });
     } finally {
       submitting.current = false;
       setIsSubmitting(false);
@@ -62,55 +75,54 @@ const SettingsFormModal = ({
     <Modal
       isOpen
       onClose={close}
-      size="lg"
+      size={size}
       variant="settings"
       isCentered
       scrollBehavior="inside"
       closeOnOverlayClick={!isBusy}
       closeOnEsc={!isBusy}>
       <ModalOverlay />
-      <ModalContent>
-        <Box
-          as="form"
-          noValidate
-          display="flex"
-          flexDirection="column"
-          minH={0}
-          overflow="hidden"
-          onSubmit={submit}>
-          <ModalHeader>{title}</ModalHeader>
-          <ModalCloseButton isDisabled={isBusy} />
-          <ModalBody>
-            <VStack
-              as="fieldset"
-              disabled={isBusy}
-              border={0}
-              p={0}
-              m={0}
-              minW={0}
-              align="stretch"
-              spacing={4}
-              pointerEvents={isBusy ? 'none' : undefined}>
-              {children}
-            </VStack>
-          </ModalBody>
-          <ModalFooter gap={3}>
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={close}
-              isDisabled={isBusy}>
-              {t('ui.cancel')}
-            </Button>
-            <Button
-              type="submit"
-              colorScheme="blue"
-              isLoading={isBusy}
-              isDisabled={isSubmitDisabled || isBusy}>
-              {submitLabel}
-            </Button>
-          </ModalFooter>
-        </Box>
+      <ModalContent
+        ref={contentRef}
+        as="form"
+        noValidate
+        display="flex"
+        flexDirection="column"
+        minH={0}
+        overflow="hidden"
+        onSubmit={submit}>
+        <ModalHeader flexShrink={0}>{title}</ModalHeader>
+        <ModalCloseButton isDisabled={isBusy} />
+        <ModalBody overscrollBehavior="contain">
+          <VStack
+            as="fieldset"
+            disabled={isBusy}
+            border={0}
+            p={0}
+            m={0}
+            minW={0}
+            align="stretch"
+            spacing={bodySpacing}
+            pointerEvents={isBusy ? 'none' : undefined}>
+            {children}
+          </VStack>
+        </ModalBody>
+        <ModalFooter display="flex" gap={3} flexShrink={0}>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={close}
+            isDisabled={isBusy}>
+            {t('ui.cancel')}
+          </Button>
+          <Button
+            type="submit"
+            colorScheme="blue"
+            isLoading={isBusy}
+            isDisabled={isSubmitDisabled || isBusy}>
+            {submitLabel}
+          </Button>
+        </ModalFooter>
       </ModalContent>
     </Modal>
   );

@@ -12,6 +12,7 @@ export type OptionType = {
 
 interface BaseProps {
   options: OptionType[];
+  inputId?: string;
   placeholder?: string;
   maxMenuHeight?: number;
   width?: string | number;
@@ -24,7 +25,7 @@ interface BaseProps {
   inputValue?: string;
   onInputChange?: (inputValue: string, actionMeta: InputActionMeta) => string;
   menuPlacement?: MenuPlacement; // 'auto' | 'top' | 'bottom'
-  menuPortalTarget?: boolean;
+  menuPortalTarget?: boolean | HTMLElement;
   size?: 'sm' | 'md' | 'lg'; // Add size prop without default
   scrollWheel?: boolean;
 }
@@ -48,6 +49,7 @@ const CustomSelect: React.FC<UnifiedSelectProps> = (props) => {
 
   const {
     options,
+    inputId,
     value,
     placeholder,
     maxMenuHeight = 200,
@@ -190,8 +192,10 @@ const CustomSelect: React.FC<UnifiedSelectProps> = (props) => {
     );
   };
 
+  const isScopedMenu = typeof menuPortalTarget === 'object';
   const selectProps = {
     isMulti,
+    inputId,
     options: finalOptions,
     value,
     onChange: handleChange,
@@ -204,9 +208,14 @@ const CustomSelect: React.FC<UnifiedSelectProps> = (props) => {
     inputValue,
     onInputChange,
     menuPlacement,
-    menuPortalTarget: menuPortalTarget ? document.body : undefined,
+    menuPortalTarget: isScopedMenu
+      ? menuPortalTarget
+      : menuPortalTarget
+        ? document.body
+        : undefined,
+    menuPosition: isScopedMenu ? ('fixed' as const) : ('absolute' as const),
     closeMenuOnScroll: false,
-    menuShouldBlockScroll: true,
+    menuShouldBlockScroll: !isScopedMenu,
     components: scrollWheel ? { MenuList: WheelMenuList } : undefined,
     styles: {
       menuPortal: (base: any) => ({ ...base, zIndex: 9999 }),

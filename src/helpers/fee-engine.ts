@@ -50,6 +50,16 @@ export const feeCurrencyPrecision = (currency: string): number =>
         currency
       }).resolvedOptions().maximumFractionDigits ?? 2);
 
+export const getFeeScenarioId = (scenario: IFeeScenario): string =>
+  String(scenario.id);
+
+export const getFeeScenarioPrecision = (scenario: IFeeScenario): number =>
+  scenario.precision ?? feeCurrencyPrecision(scenario.currency);
+
+export const isFeeScenarioEnabled = (
+  scenario?: IFeeScenario
+): boolean => scenario?.active === true;
+
 const validAmount = (value: string) => /^(?:\d+(?:\.\d*)?|\.\d+)$/.test(value);
 
 export type FeeTierMinimumValidation =
@@ -413,7 +423,7 @@ export const buildFeePolicyCreationRequest = (
   if (!draft.name.trim()) throw new Error('ui.fe_policy_name_required');
   const validation = validateFeeTiers(
     draft.tiers,
-    scenario.precision,
+    feeCurrencyPrecision(scenario.currency),
     recipientRoles
   );
   if (validation) throw new Error(validation);

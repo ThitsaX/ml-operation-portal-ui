@@ -3,15 +3,16 @@
 import {
   Alert,
   AlertIcon,
-  Badge,
   Box,
   Button,
+  Center,
   Flex,
   FormControl,
   FormLabel,
   Heading,
   Input,
   SimpleGrid,
+  Spinner,
   Stack,
   Td,
   Text,
@@ -31,19 +32,15 @@ import { hasActionPermission } from '@helpers/permissions';
 import CustomSelect from '@components/interface/CustomSelect';
 import ConfirmDialog from '@components/interface/ConfirmationDialog';
 import { getRateTimeline } from '@helpers/rate-policy';
-import {
-  useGetRatePolicyData,
-  useRequestRatePolicyChange
-} from '@hooks/services/rate-policy';
 import { type RootState } from '@store';
 import { type IApiErrorResponse } from '@typescript/services';
-import { useGetUserState } from '@store/hooks';
 import {
   type IRatePolicy,
   type IRatePolicyData,
   type IRateSchedule,
   type RatePolicyChange
 } from '@typescript/services/rate-policy';
+import SettingsPage from '@components/interface/Settings/SettingsPage';
 import SettingsTable from '@components/interface/Settings/SettingsTable';
 import RatePairDetails from './components/RatePairDetails';
 import {
@@ -51,20 +48,44 @@ import {
   ScheduleRateModal
 } from './components/RatePolicyModals';
 
-import SettingsPage from '@components/interface/Settings/SettingsPage';
+interface RatePolicySettingProps {
+  data?: IRatePolicyData;
+  dataUpdatedAt?: number;
+  isLoading?: boolean;
+  isSample?: boolean;
+  error?: IApiErrorResponse | null;
+  onRefresh?: () => Promise<void>;
+  onRequestApproval?: (change: RatePolicyChange) => Promise<void>;
+}
 
-const RatePolicySetting = () => {
+const EMPTY_RATE_POLICY_DATA: IRatePolicyData = {
+  pairs: [],
+  policies: [],
+  schedules: [],
+  requests: []
+};
+
+const RatePolicySetting = ({
+  data: fetchedData,
+  dataUpdatedAt,
+  isLoading = false,
+  isSample = false,
+  error,
+  onRefresh,
+  onRequestApproval
+}: RatePolicySettingProps) => {
   const { t } = useTranslation();
   const toast = useToast();
   const pendingSubmission = useRef<Promise<void> | null>(null);
   const closeModal = () => {
     if (!pendingSubmission.current) setModal(null);
   };
-  const user = useGetUserState();
-  const canRequestApproval = hasActionPermission('CreateApprovalRequest');
-  const timezone = useSelector<RootState, ITimezoneOption>(
+  const hasRequestPermission = hasActionPermission('CreateApprovalRequest');
+  const canRequestApproval = hasRequestPermission && !!onRequestApproval;
+  const selectedTimezone = useSelector<RootState, ITimezoneOption>(
     (state) => state.app.selectedTimezone
-  ).value;
+  );
+  const timezone = selectedTimezone.value;
   const [searchParams, setSearchParams] = useSearchParams();
   const selectedPair = searchParams.get('pair');
   const [query, setQuery] = useState('');
@@ -75,21 +96,12 @@ const RatePolicySetting = () => {
     null
   );
   const [now, setNow] = useState(Date.now);
-  const {
-    data: fetchedData,
-    isError,
-    error,
-    refetch,
-    isFetching
-  } = useGetRatePolicyData();
-  const ratePolicyRequest = useRequestRatePolicyChange(
-    user.data?.name || user.data?.email || t('ui.user')
-  );
+  const [isSaving, setIsSaving] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const showLoadError = !!error && !fetchedData;
   useEffect(() => {
-    if (!isError) return;
-    const description =
-      getErrorMessage(error as IApiErrorResponse) ||
-      t('ui.something_went_wrong');
+    if (!error) return;
+    const description = getErrorMessage(error) || t('ui.something_went_wrong');
     toast({
       title: t('ui.rp_load_failed'),
       position: 'top',
@@ -98,24 +110,25 @@ const RatePolicySetting = () => {
       duration: 3000,
       isClosable: true
     });
-  }, [error, isError, t, toast]);
+  }, [error, t, toast]);
 
   useEffect(() => {
+    if (!fetchedData) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [fetchedData]);
 
   const formatDate = (value: string) =>
-    formatEpochToTZ(
-      Date.parse(value),
-      timezone,
-      'DD/MM/YYYY hh:mm:ss A [(GMT]Z[)] z'
-    );
+    formatEpochToTZ(Date.parse(value), timezone);
 
   const handleRatePolicyChange = (change: RatePolicyChange) => {
     if (pendingSubmission.current) return pendingSubmission.current;
+    if (!canRequestApproval || !onRequestApproval) {
+      return Promise.reject(new Error('ui.rp_data_unavailable'));
+    }
+    setIsSaving(true);
     const submission = (async () => {
-      await ratePolicyRequest.mutateAsync(change);
+      await onRequestApproval(change);
       setSchedulePolicy(null);
       setModal(null);
       toast({
@@ -129,18 +142,37 @@ const RatePolicySetting = () => {
     pendingSubmission.current = submission;
     const clearSubmission = () => {
       pendingSubmission.current = null;
+      setIsSaving(false);
     };
     void submission.then(clearSubmission, clearSubmission);
     return submission;
   };
 
-  const ratePolicyData = fetchedData ?? {
-    pairs: [],
-    policies: [],
-    schedules: [],
-    requests: []
+  const refreshRatePolicies = async () => {
+    if (!onRefresh || isRefreshing) return;
+    setIsRefreshing(true);
+    try {
+      await onRefresh();
+      setNow(Date.now());
+      toast({
+        title: t('ui.data_refreshed'),
+        position: 'top',
+        status: 'success',
+        duration: 3000,
+        isClosable: true
+      });
+    } catch {
+      toast({
+        title: t('ui.rp_load_failed'),
+        status: 'error',
+        position: 'top'
+      });
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
+  const ratePolicyData = fetchedData ?? EMPTY_RATE_POLICY_DATA;
   const selectedRecord = ratePolicyData.pairs.find(
     (item) => item.ratePair === selectedPair
   );
@@ -166,72 +198,131 @@ const RatePolicySetting = () => {
         searchable.includes(query.trim().toLowerCase())
       );
     });
+  const loadErrorContent = (
+    <VStack spacing={3}>
+      <Text role="alert">{t('ui.rp_load_failed')}</Text>
+      {onRefresh && (
+        <Button
+          colorScheme="blue"
+          size="sm"
+          isLoading={isRefreshing}
+          onClick={refreshRatePolicies}>
+          {t('ui.rp_retry')}
+        </Button>
+      )}
+    </VStack>
+  );
 
   return (
-    <SettingsPage isDetail={!!selectedPair}>
-      <VStack align="stretch" minW={0} w="full" spacing={6}>
-        <Flex
-          justify="space-between"
-          align="flex-start"
-          gap={4}
-          flexWrap="wrap">
-          <Box>
-            <Heading fontSize="2xl" fontWeight="bold">
-              {t('ui.rate_policy_setting')}
-            </Heading>
-            <Text color="gray.600" mt={2}>
-              {t('ui.rp_description')}
-            </Text>
-          </Box>
-          <Flex gap={3} flexWrap="wrap">
-            {canRequestApproval && (
+    <SettingsPage isDetail={!!selectedPair} pendingLayout={!selectedPair}>
+      <VStack
+        align="stretch"
+        minW={0}
+        w="full"
+        p={selectedPair ? 0 : 3}
+        mt={selectedPair ? 0 : 10}
+        spacing={6}>
+        {!selectedPair && (
+          <Flex
+            justify="space-between"
+            align="flex-start"
+            gap={4}
+            flexWrap="wrap">
+            <Box>
+              <Heading fontSize="2xl" fontWeight="bold">
+                {t('ui.rate_policy_setting')}
+              </Heading>
+              <Text color="gray.600" mt={2}>
+                {t('ui.rp_description')}
+              </Text>
+            </Box>
+            {hasRequestPermission && (
               <Button
                 colorScheme="blue"
                 leftIcon={<FiPlus />}
-                isDisabled={ratePolicyRequest.isLoading}
+                isDisabled={!canRequestApproval || isSaving || !fetchedData}
                 onClick={() => {
-                  if (!pendingSubmission.current) setModal('create');
+                  if (canRequestApproval && !pendingSubmission.current) {
+                    setModal('create');
+                  }
                 }}>
                 {t('ui.rp_create_policy')}
               </Button>
             )}
           </Flex>
-        </Flex>
-        <Alert status="info" borderRadius="md" fontSize="sm">
-          <AlertIcon />
-          {t('ui.rp_preview_notice')}
-        </Alert>
-
+        )}
+        {isSample && (
+          <Alert status="info" borderRadius="md" fontSize="sm">
+            <AlertIcon />
+            {t('ui.rp_sample_notice')}
+          </Alert>
+        )}
         {selectedPair && selectedRecord ? (
           <RatePairDetails
             key={selectedPair}
             data={ratePolicyData}
             ratePair={selectedPair}
             now={now}
+            lastUpdated={
+              dataUpdatedAt
+                ? `${formatEpochToTZ(
+                    dataUpdatedAt,
+                    timezone,
+                    'DD/MM/YYYY hh:mm:ss A'
+                  )} ${selectedTimezone.label}`
+                : undefined
+            }
             formatDate={formatDate}
             onBack={() => setSearchParams({})}
-            onSchedule={setSchedulePolicy}
+            onSchedule={
+              canRequestApproval || (isSample && hasRequestPermission)
+                ? setSchedulePolicy
+                : undefined
+            }
             onStatus={() => setModal('status')}
             canRequestApproval={canRequestApproval}
-            onRefresh={() => {
-              setNow(Date.now());
-              void refetch({ cancelRefetch: false });
-            }}
-            isRefreshing={isFetching}
+            onRefresh={onRefresh ? refreshRatePolicies : undefined}
+            isRefreshing={isRefreshing}
           />
         ) : selectedPair ? (
-          <Stack>
-            <Alert status="warning">
-              <AlertIcon />
-              {t('ui.rp_pair_not_found')}
-            </Alert>
-            <Button alignSelf="start" onClick={() => setSearchParams({})}>
+          <Stack spacing={6}>
+            <Button
+              colorScheme="blue"
+              alignSelf="start"
+              onClick={() => setSearchParams({})}>
               {t('ui.rp_rate_pairs')}
             </Button>
+            <Heading fontSize="xl">{selectedPair}</Heading>
+            <Box
+              borderWidth="1px"
+              borderRadius="lg"
+              p={5}
+              aria-busy={isLoading}>
+              {isLoading ? (
+                <Center py={10}>
+                  <VStack spacing={3} role="status">
+                    <Spinner color="blue.500" />
+                    <Text fontSize="sm" color="gray.600">
+                      {t('ui.rp_loading_pairs')}
+                    </Text>
+                  </VStack>
+                </Center>
+              ) : showLoadError ? (
+                loadErrorContent
+              ) : (
+                <Text color="gray.600">
+                  {t(
+                    fetchedData
+                      ? 'ui.rp_pair_not_found'
+                      : 'ui.rp_data_unavailable'
+                  )}
+                </Text>
+              )}
+            </Box>
           </Stack>
         ) : (
           <>
-            <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4} maxW="1000px">
+            <SimpleGrid columns={{ base: 1, md: 4 }} spacing={2} w="full">
               <FormControl>
                 <FormLabel htmlFor="rate-pair-search">
                   {t('ui.rp_search_label')}
@@ -241,11 +332,15 @@ const RatePolicySetting = () => {
                   value={query}
                   onChange={(event) => setQuery(event.target.value)}
                   placeholder={t('ui.rp_search_placeholder')}
+                  isDisabled={!fetchedData}
                 />
               </FormControl>
-              <FormControl>
+              <FormControl id="rate-pair-filter">
                 <FormLabel>{t('ui.rp_currency_pair')}</FormLabel>
                 <CustomSelect
+                  inputId="rate-pair-filter"
+                  isLoading={isLoading}
+                  isDisabled={!fetchedData}
                   options={[
                     { value: 'All', label: t('ui.all') },
                     ...ratePolicyData.pairs.map((pair) => ({
@@ -260,9 +355,11 @@ const RatePolicySetting = () => {
                   onChange={(option) => setPairFilter(option?.value ?? 'All')}
                 />
               </FormControl>
-              <FormControl>
+              <FormControl id="rate-status-filter">
                 <FormLabel>{t('ui.rp_status')}</FormLabel>
                 <CustomSelect
+                  inputId="rate-status-filter"
+                  isDisabled={!fetchedData}
                   options={[
                     { value: 'All', label: t('ui.all') },
                     { value: 'Enabled', label: t('ui.rp_enabled') },
@@ -284,6 +381,9 @@ const RatePolicySetting = () => {
               </FormControl>
             </SimpleGrid>
             <SettingsTable
+              defaultPageSize={10}
+              isLoading={isLoading}
+              loadingText={t('ui.rp_loading_pairs')}
               resetPageKey={`${query}-${pairFilter}-${statusFilter}`}
               columns={[
                 { Header: t('ui.rp_currency_pair'), accessor: 'ratePair' },
@@ -355,7 +455,11 @@ const RatePolicySetting = () => {
                 { Header: t('ui.rp_action'), id: 'action', disableSortBy: true }
               ]}
               rows={pairs}
-              emptyText={t('ui.rp_no_pairs')}
+              emptyText={
+                showLoadError
+                  ? loadErrorContent
+                  : t(fetchedData ? 'ui.rp_no_pairs' : 'ui.rp_data_unavailable')
+              }
               renderRow={(pair) => {
                 const timeline = getRateTimeline(
                   ratePolicyData.schedules,
@@ -366,13 +470,9 @@ const RatePolicySetting = () => {
                   <Tr key={pair.ratePair}>
                     <Td fontWeight="semibold">{pair.ratePair}</Td>
                     <Td>
-                      <Badge
-                        colorScheme={pair.enabled ? 'green' : 'gray'}
-                        borderRadius="full"
-                        px={2}
-                        py={1}>
+                      <Text fontWeight="medium">
                         {t(pair.enabled ? 'ui.rp_enabled' : 'ui.rp_disabled')}
-                      </Badge>
+                      </Text>
                     </Td>
                     <Td>
                       {policyName(timeline.current) ??
@@ -387,7 +487,7 @@ const RatePolicySetting = () => {
                     <Td>
                       <Button
                         size="sm"
-                        variant="outline"
+                        colorScheme="blue"
                         onClick={() =>
                           setSearchParams({ pair: pair.ratePair })
                         }>
@@ -406,7 +506,7 @@ const RatePolicySetting = () => {
             data={ratePolicyData}
             onClose={closeModal}
             onSubmit={handleRatePolicyChange}
-            isSaving={ratePolicyRequest.isLoading}
+            isSaving={isSaving}
           />
         )}
         {schedulePolicy && (
@@ -416,8 +516,8 @@ const RatePolicySetting = () => {
             onClose={() => {
               if (!pendingSubmission.current) setSchedulePolicy(null);
             }}
-            onSubmit={handleRatePolicyChange}
-            isSaving={ratePolicyRequest.isLoading}
+            onSubmit={canRequestApproval ? handleRatePolicyChange : undefined}
+            isSaving={isSaving}
           />
         )}
         <ConfirmDialog
@@ -432,13 +532,9 @@ const RatePolicySetting = () => {
             t('ui.rp_status_confirmation', { pair: selectedPair ?? '' })
           )}
           confirmText={t('ui.rp_request_approval')}
-          isLoading={ratePolicyRequest.isLoading}
+          isLoading={isSaving}
           onConfirm={async () => {
-            if (
-              !selectedRecord ||
-              pendingSubmission.current ||
-              ratePolicyRequest.isLoading
-            )
+            if (!selectedRecord || pendingSubmission.current || isSaving)
               return;
             try {
               await handleRatePolicyChange({

@@ -40,13 +40,14 @@ export interface IFeePolicy {
   tiers: IFeeTier[];
 }
 
+/** Scenario shape shared by Fee Engine list and detail views. */
 export interface IFeeScenario {
   id: string;
   name: string;
-  description: string;
+  description?: string | null;
   currency: string;
-  precision: number;
-  enabled: boolean;
+  precision?: number;
+  active?: boolean;
 }
 
 export interface ICalculateFeeRequest {
