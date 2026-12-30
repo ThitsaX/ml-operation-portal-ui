@@ -18,6 +18,7 @@ interface BaseProps {
   width?: string | number;
   includeAllOption?: boolean;
   isClearable?: boolean;
+  isSearchable?: boolean;
   isDisabled?: boolean;
   isLoading?: boolean;
   isOptionDisabled?: (option: OptionType) => boolean;
@@ -57,6 +58,7 @@ const CustomSelect: React.FC<UnifiedSelectProps> = (props) => {
     width = '100%',
     includeAllOption = false,
     isClearable = false,
+    isSearchable = true,
     isDisabled = false,
     isLoading = false,
     isOptionDisabled,
@@ -201,6 +203,12 @@ const CustomSelect: React.FC<UnifiedSelectProps> = (props) => {
     onChange: handleChange,
     placeholder: placeholder || t('ui.select'),
     isClearable,
+    isSearchable,
+    onKeyDown: (event: React.KeyboardEvent) => {
+      if (!isSearchable && (event.key.length === 1 || event.key === 'Backspace')) {
+        event.preventDefault();
+      }
+    },
     isDisabled,
     isLoading,
     isOptionDisabled,
