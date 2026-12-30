@@ -127,6 +127,7 @@ const CreateScenarioModal = ({
             <CustomSelect
               options={currencyOptions}
               menuPortalTarget
+              isSearchable={false}
               menuPlacement="top"
               isLoading={currencies.isFetching}
               isDisabled={isSaving || currencies.isLoading}
