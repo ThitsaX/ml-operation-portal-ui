@@ -36,7 +36,7 @@ import {
   useRequestFeeEngineChange
 } from '@hooks/services/fee-engine';
 import { type RootState } from '@store';
-import { useGetCurrencyList } from '@hooks/services/rate-policy';
+import { useGetCurrencyList } from '@hooks/services/catalyst-options';
 import {
   type FeeEngineChange,
   type IFeePolicy,

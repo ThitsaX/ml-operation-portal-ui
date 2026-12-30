@@ -14,15 +14,14 @@ import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useTranslation } from 'react-i18next';
 import CustomSelect from '@components/interface/CustomSelect';
-import { useEffect, useState } from 'react';
-import { useGetCurrencyList } from '@hooks/services/rate-policy';
+import { useEffect } from 'react';
+import { useGetSchemeLevelCurrencyList } from '@hooks/services/catalyst-options';
 import { getErrorMessage } from '@helpers/errors';
 import { type IApiErrorResponse } from '@typescript/services';
 import { type FeeEngineChange } from '@typescript/services/fee-engine';
 import { type ICreateFeeScenarioForm } from '@typescript/form/fee-engine';
 import { createFeeScenarioSchema } from '@helpers/form/fee-engine';
 import SettingsFormModal from '@components/interface/Settings/SettingsFormModal';
-import { ISO_4217_CURRENCY_CODES } from '@configs/iso4217-currencies';
 
 interface CreateScenarioModalProps {
   isSaving: boolean;
@@ -36,11 +35,10 @@ const CreateScenarioModal = ({
   onSubmit
 }: CreateScenarioModalProps) => {
   const { t } = useTranslation();
-  const currencies = useGetCurrencyList();
+  const currencies = useGetSchemeLevelCurrencyList();
   const currencyList = currencies.data;
   const currencyOptions =
     currencyList?.map((item) => ({ value: item, label: item })) ?? [];
-  const [currencyInputValue, setCurrencyInputValue] = useState('');
   const {
     register,
     control,
@@ -51,10 +49,7 @@ const CreateScenarioModal = ({
     formState: { errors, isValid }
   } = useForm<ICreateFeeScenarioForm>({
     resolver: zodResolver(
-      createFeeScenarioSchema([
-        ...ISO_4217_CURRENCY_CODES,
-        ...(currencyList ?? [])
-      ])
+      createFeeScenarioSchema(currencyList ?? [])
     ),
     mode: 'onChange',
     defaultValues: {
@@ -131,7 +126,6 @@ const CreateScenarioModal = ({
           render={({ field }) => (
             <CustomSelect
               options={currencyOptions}
-              inputValue={currencyInputValue}
               menuPortalTarget
               menuPlacement="top"
               isLoading={currencies.isFetching}
@@ -142,15 +136,7 @@ const CreateScenarioModal = ({
                 ) ?? null
               }
               onChange={(option) => {
-                setCurrencyInputValue('');
                 field.onChange(option?.value ?? '');
-              }}
-              onInputChange={(inputValue, actionMeta) => {
-                if (actionMeta.action === 'input-change') {
-                  setCurrencyInputValue(inputValue);
-                  field.onChange(inputValue);
-                }
-                return inputValue;
               }}
             />
           )}

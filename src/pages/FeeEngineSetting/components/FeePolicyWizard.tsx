@@ -28,7 +28,7 @@ import {
   useGetFeeRecipientRoleNameList,
   useTemplatizeFeePolicy
 } from '@hooks/services/fee-engine';
-import { useGetRoundingTypeList } from '@hooks/services/rate-policy';
+import { useGetRoundingTypeList } from '@hooks/services/catalyst-options';
 import { type IApiErrorResponse } from '@typescript/services';
 import { getFeeScenarioPrecision } from '@helpers/fee-engine';
 import {

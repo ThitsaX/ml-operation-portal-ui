@@ -185,7 +185,7 @@
   "ui.fe_description_placeholder": "Enter a description",
   "ui.fe_currency": "Currency",
   "ui.fe_currency_iso_label": "Currency (ISO 4217)",
-  "ui.fe_currency_helper": "Type a currency code or select from the list.",
+  "ui.fe_currency_helper": "Select a supported currency from the list.",
   "ui.fe_scenario": "Scenario",
   "ui.fe_search_scenarios": "Search scenarios",
   "ui.fe_search_scenario_placeholder": "Search scenario name or ID",

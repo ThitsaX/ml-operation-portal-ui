@@ -24,7 +24,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FiArrowLeft, FiRefreshCw } from 'react-icons/fi';
 import CustomSelect from '@components/interface/CustomSelect';
-import { useGetRoundingTypeList } from '@hooks/services/rate-policy';
+import { useGetRoundingTypeList } from '@hooks/services/catalyst-options';
 import { getRateScheduleState, getRateTimeline } from '@helpers/rate-policy';
 import {
   type IRatePolicy,
