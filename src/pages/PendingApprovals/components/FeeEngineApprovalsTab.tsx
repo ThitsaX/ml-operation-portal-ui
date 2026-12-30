@@ -8,13 +8,29 @@ import { getErrorMessage } from '@helpers/errors';
 import { getFeeEngineApprovalAction } from '@helpers/fee-engine';
 import { hasActionPermission } from '@helpers/permissions';
 import { useGetFeeApprovalList } from '@hooks/services/fee-engine';
+import { actionIds, type ActionId } from '@configs/action-ids';
 import { processFeeScenarioApproval } from '@services/fee-engine';
 import { type IApiErrorResponse } from '@typescript/services';
-import { type FeeApprovalDecision } from '@typescript/services/fee-engine';
+import {
+  type FeeApprovalDecision,
+  type FeeEngineApprovalAction
+} from '@typescript/services/fee-engine';
 import { PendingApprovalStatus } from '@typescript/services/pending-approvals';
 import ApprovalRequestsTable, {
   type ApprovalRequestRow
 } from './ApprovalRequestsTable';
+
+const PROCESS_PERMISSION_BY_ACTION: Record<FeeEngineApprovalAction, ActionId> = {
+  CREATE_SCENARIO: actionIds.ProcessScenarioCreationApproval,
+  ENABLE_SCENARIO: actionIds.ProcessScenarioActivationApproval,
+  DISABLE_SCENARIO: actionIds.ProcessScenarioDeactivationApproval,
+  CREATE_FEE_POLICY: actionIds.ProcessFeePolicyCreationApproval,
+  ASSIGN_FEE_POLICY: actionIds.ProcessFeePolicyAssignmentApproval,
+  REMOVE_FEE_POLICY_SCHEDULE:
+    actionIds.ProcessFeePolicyScheduleRemovalApproval
+};
+
+const PROCESS_PERMISSIONS = Object.values(PROCESS_PERMISSION_BY_ACTION);
 
 interface FeeEngineApprovalsTabProps {
   filterStatus: PendingApprovalStatus;
@@ -29,7 +45,9 @@ const FeeEngineApprovalsTab = ({
 }: FeeEngineApprovalsTabProps) => {
   const { t } = useTranslation();
   const toast = useToast();
-  const hasDecisionPermission = hasActionPermission('ModifyApprovalAction');
+  const hasAllDecisionPermissions = PROCESS_PERMISSIONS.every(
+    (permission) => hasActionPermission(permission)
+  );
   const query = useGetFeeApprovalList();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const submitting = useRef(false);
@@ -74,7 +92,10 @@ const FeeEngineApprovalsTab = ({
     const requestedAction = getFeeEngineApprovalAction(row.requestedAction);
     const fallback = `Failed to ${action === PendingApprovalStatus.APPROVED ? 'approve' : 'reject'} request.`;
     try {
-      if (!requestedAction || !hasDecisionPermission) {
+      if (
+        !requestedAction ||
+        !hasAllDecisionPermissions
+      ) {
         throw new Error(fallback);
       }
       await processFeeScenarioApproval({
@@ -126,8 +147,8 @@ const FeeEngineApprovalsTab = ({
         selectedTZString={selectedTZString}
         isLoading={query.isLoading || query.isFetching}
         showActions={
-          hasDecisionPermission &&
-          filterStatus === PendingApprovalStatus.PENDING
+          filterStatus === PendingApprovalStatus.PENDING &&
+          hasAllDecisionPermissions
         }
         onDecision={(row, action) => {
           if (submitting.current) return;

@@ -304,43 +304,38 @@ const ApprovalRequestsTable = ({
                         </Td>
                         {showActions && (
                           <Td px={3} py={2}>
-                            {approval.action ===
-                            PendingApprovalStatus.PENDING ? (
-                              <HStack spacing={4}>
-                                <IconButton
-                                  aria-label={t('ui.approve')}
-                                  variant="unstyled"
-                                  color="green.500"
-                                  boxSize="18px"
-                                  minW={0}
-                                  icon={<FiCheckCircle size="18px" />}
-                                  isDisabled={!onDecision}
-                                  onClick={() =>
-                                    onDecision?.(
-                                      approval,
-                                      PendingApprovalStatus.APPROVED
-                                    )
-                                  }
-                                />
-                                <IconButton
-                                  aria-label={t('ui.reject')}
-                                  variant="unstyled"
-                                  color="red.500"
-                                  boxSize="18px"
-                                  minW={0}
-                                  icon={<FiXCircle size="18px" />}
-                                  isDisabled={!onDecision}
-                                  onClick={() =>
-                                    onDecision?.(
-                                      approval,
-                                      PendingApprovalStatus.REJECTED
-                                    )
-                                  }
-                                />
-                              </HStack>
-                            ) : (
-                              '—'
-                            )}
+                            <HStack spacing={4}>
+                              <IconButton
+                                aria-label={t('ui.approve')}
+                                variant="unstyled"
+                                color="green.500"
+                                boxSize="18px"
+                                minW={0}
+                                icon={<FiCheckCircle size="18px" />}
+                                isDisabled={!onDecision}
+                                onClick={() =>
+                                  onDecision?.(
+                                    approval,
+                                    PendingApprovalStatus.APPROVED
+                                  )
+                                }
+                              />
+                              <IconButton
+                                aria-label={t('ui.reject')}
+                                variant="unstyled"
+                                color="red.500"
+                                boxSize="18px"
+                                minW={0}
+                                icon={<FiXCircle size="18px" />}
+                                isDisabled={!onDecision}
+                                onClick={() =>
+                                  onDecision?.(
+                                    approval,
+                                    PendingApprovalStatus.REJECTED
+                                  )
+                                }
+                              />
+                            </HStack>
                           </Td>
                         )}
                       </Tr>

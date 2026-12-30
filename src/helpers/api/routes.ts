@@ -143,7 +143,8 @@ export const privateRoutes = {
   requestScenarioDeactivationApproval: '/secured/catalyst/requestScenarioDeactivationApproval',
   requestScenarioActivationApproval: '/secured/catalyst/requestScenarioActivationApproval',
   requestScenarioCreationApproval: '/secured/catalyst/requestScenarioCreationApproval',
-  getFeeScenarioList: '/secured/catalyst/getFeeScenarioList'
+  getFeeScenarioList: '/secured/catalyst/getFeeScenarioList',
+  getFeeScenarioDetails: '/secured/catalyst/getFeeScenario'
 };
 
 const routes = {

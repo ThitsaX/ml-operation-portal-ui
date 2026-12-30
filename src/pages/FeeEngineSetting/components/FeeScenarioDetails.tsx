@@ -38,11 +38,15 @@ import {
   type IFeeSchedule
 } from '@typescript/services/fee-engine';
 import { getErrorMessage } from '@helpers/errors';
+import { getFeeScenarioId, isFeeScenarioEnabled } from '@helpers/fee-engine';
 import { type IApiErrorResponse } from '@typescript/services';
 import FeePolicySummary from './FeePolicySummary';
 
 interface FeeScenarioDetailsProps {
   scenario: IFeeScenario;
+  isScenarioStatusReady: boolean;
+  canChangeScenarioStatus: boolean;
+  onRefreshScenario: () => Promise<boolean>;
   formatDate: (value: string) => string;
   formatLastUpdated: (value: string) => string;
   timezoneLabel: string;
@@ -60,6 +64,9 @@ interface FeeScenarioDetailsProps {
 
 const FeeScenarioDetails = ({
   scenario,
+  isScenarioStatusReady,
+  canChangeScenarioStatus,
+  onRefreshScenario,
   formatDate,
   formatLastUpdated,
   timezoneLabel,
@@ -76,7 +83,9 @@ const FeeScenarioDetails = ({
 }: FeeScenarioDetailsProps) => {
   const { t } = useTranslation();
   const toast = useToast();
-  const canRequestScenarioStatus = scenario.enabled
+  const scenarioId = getFeeScenarioId(scenario);
+  const isScenarioEnabled = isFeeScenarioEnabled(scenario);
+  const canRequestScenarioStatus = isScenarioEnabled
     ? canRequestScenarioDeactivation
     : canRequestScenarioActivation;
   const [scheduleSearch, setScheduleSearch] = useState('');
@@ -87,8 +96,8 @@ const FeeScenarioDetails = ({
   const [refreshedAt, setRefreshedAt] = useState(() =>
     new Date().toISOString()
   );
-  const scheduleQuery = useGetFeePolicyScheduleList(scenario.id);
-  const currentPolicyQuery = useGetCurrentFeePolicy(scenario.id);
+  const scheduleQuery = useGetFeePolicyScheduleList(scenarioId);
+  const currentPolicyQuery = useGetCurrentFeePolicy(scenarioId);
   const isCurrentPolicyError =
     currentPolicyQuery.isError ||
     (!!currentPolicyQuery.data &&
@@ -98,7 +107,8 @@ const FeeScenarioDetails = ({
     : currentPolicyQuery.data;
   const refreshDetails = async () => {
     // A missing current policy is an expected empty state; schedule failures are refresh errors.
-    const [, scheduleResult] = await Promise.all([
+    const [scenarioRefreshed, , scheduleResult] = await Promise.all([
+      onRefreshScenario(),
       currentPolicyQuery.refetch(),
       scheduleQuery.refetch()
     ]);
@@ -115,6 +125,7 @@ const FeeScenarioDetails = ({
       });
       return;
     }
+    if (!scenarioRefreshed) return;
     setRefreshedAt(new Date().toISOString());
     toast({
       title: t('ui.data_refreshed'),
@@ -152,7 +163,7 @@ const FeeScenarioDetails = ({
     (schedule) => {
       const scheduleState = schedule.status;
       return (
-        schedule.scenarioId === scenario.id &&
+        schedule.scenarioId === scenarioId &&
         (scheduleStatus === 'All' ||
           (scheduleStatus === 'Current + Future'
             ? ['Current', 'Future'].includes(scheduleState)
@@ -170,10 +181,13 @@ const FeeScenarioDetails = ({
         <Button colorScheme="blue" leftIcon={<FiArrowLeft />} onClick={onBack}>
           {t('ui.fe_all_scenarios')}
         </Button>
-        {canRequestScenarioStatus && (
-          <Button colorScheme="blue" onClick={onStatus}>
+        {canRequestScenarioStatus && isScenarioStatusReady && (
+          <Button
+            colorScheme="blue"
+            isDisabled={!canChangeScenarioStatus}
+            onClick={onStatus}>
             {t(
-              scenario.enabled
+              isScenarioEnabled
                 ? 'ui.fe_request_disable'
                 : 'ui.fe_request_enable'
             )}
@@ -183,11 +197,16 @@ const FeeScenarioDetails = ({
       <Flex justify="space-between" gap={4} align="center" flexWrap="wrap">
         <Box>
           <Heading fontSize="xl">
-            {scenario.name} · {scenario.currency}
+            {isScenarioStatusReady
+              ? `${scenario.name} · ${scenario.currency}`
+              : ''}
           </Heading>
           <Text fontSize="sm" color="gray.600" mt={2}>
-            {scenario.id} ·{' '}
-            {t(scenario.enabled ? 'ui.fe_enabled' : 'ui.fe_disabled')}
+            {isScenarioStatusReady
+              ? `${scenario.id} · ${t(
+                  isScenarioEnabled ? 'ui.fe_enabled' : 'ui.fe_disabled'
+                )}`
+              : ''}
           </Text>
         </Box>
         {canRequestFeePolicyCreation && (
@@ -391,13 +410,17 @@ const FeeScenarioDetails = ({
           {t('ui.fe_scenario_details')}
         </Heading>
         <Text color="gray.600" mb={4}>
-          {scenario.name} · {scenario.currency} · {scenario.id}
+          {isScenarioStatusReady
+            ? `${scenario.name} · ${scenario.currency} · ${scenario.id}`
+            : ''}
         </Text>
         <Text fontSize="sm" color="gray.600" mb={2}>
           {t('ui.fe_description_label')}
         </Text>
         <Text whiteSpace="pre-wrap">
-          {scenario.description || t('ui.fe_no_description')}
+          {isScenarioStatusReady
+            ? scenario.description || t('ui.fe_no_description')
+            : ''}
         </Text>
       </Box>
     </Stack>

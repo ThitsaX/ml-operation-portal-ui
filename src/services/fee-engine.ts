@@ -336,6 +336,37 @@ export const getFeeScenarioList =
     return response;
   };
 
+export const getFeeScenarioDetails = async (
+  scenarioId: string
+): Promise<IFeeScenario> => {
+  const {
+    user: { auth }
+  } = store.getState();
+  const uri = routes.getFeeScenarioDetails;
+  const accessKey = auth?.accessKey as string;
+  const secretKey = auth?.secretKey as string;
+  const accessToken = await generateAccessToken({
+    method: 'GET',
+    uri,
+    secret: secretKey
+  });
+  const { axios } = AxiosRequest(accessToken, accessKey);
+  return axios
+    .get<IFeeScenario>(uri, { params: { scenarioId } })
+    .then((d) => d.data)
+    .catch((error: AxiosError<IApiErrorResponse>) => {
+      const { code, message, ...rest } = axiosErrorHandler(error);
+      if (code && message) {
+        throw {
+          error_code: code,
+          default_error_message: getErrorMessageByCode(code),
+          i18n_error_messages: null
+        };
+      }
+      throw rest;
+    });
+};
+
 export const getFeePolicyScheduleList = async (
   scenarioId: string
 ): Promise<IFeePolicyScheduleList> => {
@@ -588,7 +619,7 @@ export const getFeeEngineData = async (): Promise<IFeeEngineData> => {
     id: scenario.id,
     name: scenario.name,
     currency: scenario.currency,
-    enabled: scenario.active,
+    active: scenario.active,
     description: scenario.description ?? '',
     precision: feeCurrencyPrecision(scenario.currency)
   }));
@@ -643,7 +674,7 @@ const requestPolicyCreation = (
   )
     throw new Error('ui.fe_select_policy');
   const tiers = draft.source === 'existing' ? source!.tiers : draft.tiers;
-  const error = validateFeeTiers(tiers, scenario.precision, recipientRoles);
+  const error = validateFeeTiers(tiers, feeCurrencyPrecision(scenario.currency), recipientRoles);
   if (error) throw new Error(error);
   const effectiveAtEpoch = scheduledDateTimeToEpoch(
     draft.effectiveAt,

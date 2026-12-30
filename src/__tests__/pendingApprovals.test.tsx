@@ -93,8 +93,7 @@ it('displays available approval tabs and the Fee Engine empty state', async () =
   expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
     'Participant0',
     'NDC Thresholds0',
-    'Fee Engine0',
-    'Rate Policies'
+    'Fee Engine0'
   ]);
   await userEvent.click(screen.getByRole('tab', { name: 'Fee Engine 0' }));
   let panel = within(screen.getByRole('tabpanel'));
@@ -133,19 +132,7 @@ it('displays available approval tabs and the Fee Engine empty state', async () =
   ).toBeTruthy();
 });
 
-it('shows the Rate Policies tab without a simulated count or approval actions', async () => {
-  showPage();
-  await userEvent.click(screen.getByRole('tab', { name: 'Rate Policies' }));
-  const panel = within(screen.getByRole('tabpanel'));
-  expect(panel.getByText('No matching requests.')).toBeTruthy();
-  expect(panel.queryByRole('button', { name: 'Approve' })).toBeNull();
-  expect(panel.queryByRole('button', { name: 'Reject' })).toBeNull();
-});
-
-it('hides Rate Policies without permission to view pending approvals', () => {
-  jest.mocked(hasActionPermission).mockImplementation(
-    (action) => action !== 'GetPendingApprovalList'
-  );
+it('does not show the Rate Policies tab', () => {
   showPage();
   expect(screen.queryByRole('tab', { name: /Rate Policies/ })).toBeNull();
 });

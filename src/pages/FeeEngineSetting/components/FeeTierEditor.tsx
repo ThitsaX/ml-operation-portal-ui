@@ -29,6 +29,7 @@ import {
   getFeeSplitValueValidation,
   getFeeTierMinimumValidation,
   getFeeTierValueValidation,
+  getFeeScenarioPrecision,
   validateFeeTiers
 } from '@helpers/fee-engine';
 import {
@@ -118,7 +119,11 @@ const FeeTierEditor = ({
       <Text color="gray.600">{t('ui.fe_tier_hint')}</Text>
       {tiers.map((tier, index) => {
         const tierValidationError = recipientRolesReady
-          ? validateFeeTiers([tier], scenario.precision, recipientRoles.data!)
+          ? validateFeeTiers(
+              [tier],
+              getFeeScenarioPrecision(scenario),
+              recipientRoles.data!
+            )
           : '';
         const minimumValidation = getFeeTierMinimumValidation(tiers, index);
         const minimumError = minimumValidation
@@ -132,7 +137,7 @@ const FeeTierEditor = ({
             : '';
         const feeValueError = getFeeTierValueValidation(
           tier,
-          scenario.precision
+          getFeeScenarioPrecision(scenario)
         );
         const hasFixedAllocationCoverageWarning =
           tier.type === 'PERCENTAGE' &&
@@ -246,7 +251,7 @@ const FeeTierEditor = ({
               {tier.splits.map((split, splitIndex) => {
                 const splitValueError = getFeeSplitValueValidation(
                   split,
-                  scenario.precision
+                  getFeeScenarioPrecision(scenario)
                 );
                 const percentageSplitCount = tier.splits.filter(
                   (item) => item.type === 'PERCENTAGE'
